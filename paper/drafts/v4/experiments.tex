@@ -1,0 +1,214 @@
+\clearpage
+\section{Can a model learn to use the small differences?}
+We tested a separate three-layer decoder with four attention heads. We subtracted the uniform
+average from each attention head and multiplied the difference by
+$n^2$ and a learned positive factor per head and layer. We call this
+variant SSgain. Here $n$ is the visible prefix length. Both the
+input and the shared per-head weight scale use numerical estimates
+of spectral norms. The earlier global Frobenius bound need not
+hold. We therefore use the observed score norms in Lemma 1.
+
+In the aligned condition the query and key maps started equal and
+then trained independently. Each test substitutes a new attention
+calculation in every layer of the same trained network. The linear
+rule uses $1+z_i$ divided by the sum of those weights. The mean
+rule sets the signed branch to zero. We used the same three seeds
+and 2,048 test episodes per seed at each length. Training ended at
+length 256.
+
+\begin{center}
+\captionof{table}{Recall and local error bounds on aligned SSgain models.
+$R$ is the largest observed score norm on the diagnostic batch.
+$C_1$ and $C_2$ bound mean head error for linear and quadratic
+substitutions, respectively. Entries are rounded.}\label{tab:ssgain}\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+$n$ & $R$ & $C_1$ & $C_2$ & Exact recall & Linear recall & Mean recall\\
+\midrule
+64 & .04096 & .10166 & .001388 & 99.98\% & 99.98\% & 6.15\%\\
+128 & .02158 & .05519 & .000397 & 98.99\% & 98.94\% & 6.10\%\\
+256 & .01343 & .04233 & .000189 & 86.72\% & 86.67\% & 6.12\%\\
+512 & .00855 & .03413 & .000097 & 53.21\% & 53.17\% & 6.38\%\\
+1,024 & .00538 & .02694 & .000048 & 29.26\% & 29.25\% & 6.12\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+For each diagnostic row divide vector error by the largest value
+norm in that row, treating a zero row as exact. With mean effective
+gain $\bar g$, Lemma 1 gives
+\[
+ C_1=\bar g e^{R(1+1/\sqrt n)}R^2/n,\qquad C_2=C_1 R/3 .
+\]
+We use the maximum radius because the gain and score norm can
+be correlated. At 256 tokens, 9,216 probe rows had mean gain 59,254.
+The bounds hold on the exact input to each head. The recall columns
+use full trajectories. We did not run quadratic recall on these weights.
+
+At 256 tokens the linear rule changed three of 6,144 decisions.
+The same modification trained with independent initial maps reached
+only 6.33\% recall. In a separate sensitivity test on 128 episodes
+per seed, adding Gaussian noise before amplification with component
+standard deviation $10^{-4}$ times the root mean square of visible
+value entries reduced recall from 86.46\% to 40.17\%.
+The recovered signal depended on both initialization and precision.
+
+The last two rows show why fidelity alone is a poor measure of
+success. The approximation bounds tighten while the model loses
+more than half of its recall.
+\clearpage
+\section{Language prediction after training and after rescaling}
+\subsection{Five model sizes at a fixed training budget}
+We trained causal language models on the same 100,663,296 WikiText-103
+targets. Within each shape, runs shared the initialization and data
+order for each seed. We held the head width at 64. Each comparison
+uses three final checkpoints. The largest shape changes both width
+and depth. Equal token budgets across shapes imply different
+amounts of computation.
+
+We compared standard attention with two ways of limiting scores.
+The first (FF) uses the Frobenius norms of the visible input and
+the largest of the per-head query, key and value weight norms.
+The second (R1) takes the unscaled visible score vector $u$ and
+uses $u/\max(\|u\|_2,10^{-12})$. A bound on each row separately
+is weaker than a bound on the operator norm of a whole matrix.
+We include R1 to ask whether spending the full row budget helps.
+
+\begin{center}
+\captionof{table}{Test perplexity on 322,009 targets from
+60 articles. Lower is better. The last column gives the paired R1
+minus standard NLL difference in nats and its 95\% article bootstrap
+interval, conditional on the three seeds.}\label{tab:lm}\par\smallskip
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Depth $\times$ width & Params & FF & R1 & Standard & NLL difference\\
+\midrule
+$6\times256$ & 8.92M &72.64&65.85&37.99& .550 [.524, .577]\\
+$10\times256$&12.07M&67.48&61.87&35.59& .553 [.527, .581]\\
+$6\times512$&27.28M&57.44&49.83&28.21& .569 [.542, .597]\\
+$10\times512$&39.87M&52.03&46.02&26.47& .553 [.525, .582]\\
+$14\times768$&111.72M&44.06&39.20&22.94& .536 [.508, .565]\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+Standard attention had the lowest loss in all 15 paired shape and
+seed comparisons. The R1 gap stayed between 0.536 and 0.569 nats
+across the five shapes. Larger models improved under every rule.
+The five sizes give little basis for extrapolating beyond this range.
+
+\paragraph{Relaxing the constraint.}
+At 39.87 million parameters, raising the row radius from 1 to 16
+lowered perplexity from 46.02 to 27.77. Standard attention reached
+26.47. In a separate aligned recall test, raising the radius from
+1 to 4 raised accuracy from 6.10\% to 85.03\%. Both interventions
+allow score norms above one. They show the cost of restricting the
+scores without establishing an implementation at the larger radius.
+
+At the same language-model size SSgain reached perplexity 39.91.
+Its linear approximation changed only 0.15\% of greedy choices.
+Replacing the signed branch by zero changed 71.71\%. A weak preference
+can carry information that a uniform average misses.
+\clearpage
+\subsection{Frozen checkpoints and the choice of reference}\label{sec:frozen}
+For a frozen model we rescale each visible row by the product of
+the Frobenius norms of its projected queries and keys,
+\[
+ z_{ti}=\frac{q_t^\top k_i}{\|Q_{I_t}\|_F\|K_{I_t}\|_F},
+ \qquad i\in I_t .
+\]
+Every layer uses this rule from the start of the prefix. Each law
+recomputes its own hidden states. This experiment has no signed gain.
+The relevant bound here is the row estimate in Lemma 1.
+
+\begin{center}
+\captionof{table}{Next-token TV from exact projected softmax.
+The last column is the loss increase from native to projected attention
+in nats. Each comparison stays within the checkpoint's vocabulary.}\label{tab:frozen}
+\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Checkpoint & Native & Mean & Linear & Quadratic & Loss increase\\
+\midrule
+Pythia-160M & .77691 & .002365 & .000306 & .000100 & 3.45\\
+OPT-125M & .90381 & .026329 & .004692 & .000585 & 5.75\\
+SmolLM2-135M & .87299 & .015170 & .001663 & .000427 & 5.44\\
+\midrule
+Qwen3-4B-Base & .99000 & .008670 & .000710 & --- & 9.85\\
+Gemma 4 E4B & .80800 & .001060 & .000081 & --- & 4.25\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+The first three rows use 32 previously studied news articles with
+256 tokens per context. Quadratic attention matched the projected
+model's top token in 96 of 96 model--article pairs. Native attention
+differed in 85. The normalized model had a much higher loss.
+The last two rows use 16 targets in each of 32 PG-19 books with
+4,096 tokens of context. The linear approximation matched all 512
+greedy choices in each model. Gemma's local layers used the last
+512 positions. We did not evaluate the quadratic rule on these
+two checkpoints.
+\begin{center}
+\includegraphics[width=.97\linewidth]{comparison.pdf}
+\captionof{figure}{Left, head errors for the single match
+and the degree-one construction in Appendix~\ref{app:pair}, with
+gain $n^2$ and matched value norm $1/\sqrt2$ in the single-match example.
+Right, the first three rows of Table~\ref{tab:frozen} with marginal 95\% intervals
+from 10,000 article resamples.}\label{fig:comparison}
+\end{center}
+
+\clearpage
+\subsection{Do small errors accumulate during generation?}
+We used two nonoverlapping passages from each of 32 PG-19 test
+books. For each prompt length and model we sampled one continuation
+of 1,024 tokens from the exact projected model $P$ at temperature one.
+At each step every alternative $Q$ received the same sampled tokens
+and computed its own probabilities. We also generated separate greedy
+continuations. The sampled paths measure distributional error. Greedy generation tests whether the most likely token stays the same.
+
+For a path $X$ sampled from $P$, set
+$L(X)=\sum_t\log[Q(X_t\mid X_{<t})/P(X_t\mid X_{<t})]$.
+The difference between the probabilities of a path is positive
+under $P$ exactly when $L<0$. Summing those positive differences gives
+\[
+ \TV(P,Q)=\mathbb E_{X\sim P}\big[(1-e^{L(X)})_+\big].
+\]
+The average over 64 prompts estimates the TV of the complete
+continuation laws, averaged across those prompts. Adding one-step
+TV distances would instead give an upper bound.
+
+\begin{center}
+\captionof{table}{Estimated continuation TV. We resampled
+books 10,000 times, keeping both passages and both approximations
+together. Intervals are pointwise 95\% percentiles for the paired
+difference.}\label{tab:rollout}\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Model & Prompt & Linear & Mean & Linear minus mean\\
+\midrule
+Qwen & 1,024 & .0415 & .3663 & $-.3248\;[-.3958,-.2528]$\\
+Qwen & 4,096 & .0216 & .1731 & $-.1515\;[-.2021,-.1058]$\\
+Gemma & 1,024 & .0062 & .0702 & $-.0640\;[-.0919,-.0391]$\\
+Gemma & 4,096 & .0018 & .0341 & $-.0324\;[-.0455,-.0210]$\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+For Qwen with 4,096 prompt tokens, mean conditional TV per step was
+0.000611 for the linear approximation. Its estimated path TV was
+0.0216. In the greedy experiment, 37 of 64 linear continuations
+matched every token, compared with 14 for the mean. The corresponding
+counts for Gemma were 62 and 43.
+
+These matches were often easy to sustain. With a 4,096-token prompt,
+the projected Qwen reference generated just 5.28 distinct token IDs
+on average over 1,024 greedy steps. Gemma averaged 3.33. Six Qwen
+prompts elicited a single repeated token. A close approximation
+can preserve this failure too.
+
+The estimates use one sampled path per prompt. The intervals describe
+variation across books with those draws. They cannot establish the
+absence of rare errors or separate all sampling variation from
+differences between prompts.

@@ -1,0 +1,24 @@
+\begin{abstract}
+Quantum transformer designs must load data into a circuit, compute a softmax
+and return something a classical decoder can use. We ask under what
+conditions such a design loses its potential advantage to classical
+approximation, using the quantum transformer of Guo et al.\ as a case
+study. One encoding allowed by that design divides every attention score by
+a global norm, so each score has magnitude at most $1/n$. Three findings
+follow. First, this normalization makes heads classically approximable: a
+running mean reproduces each head to $O(1/n)$, and in matched training the
+normalized rule kept counting accuracy (95.82\%) but lost key--value recall
+(6.03\%, chance 6.25\%). Second, recovering the weak signal costs memory and
+precision: under gain $n^2$, linear moments can leave a constant error,
+quadratic moments reduce it to order $1/n$, and the number of continuous
+coordinates follows the same ladder. On three pretrained models, at matched
+bit budgets that charge every stored number and scale, second-order moments
+beat first-order moments and classical caches only for the amplified target
+with stored keys, in 46 of 195 budget cells; at native scale the best classical cache
+beat them in every cell. Third, the resource barriers sit in loading and
+readout: under normalization both classical and quantum query counts are
+constant on every measured head, while at native scale a data loader costs
+about twice a classical scan per prepared state, and a free-memory crossover
+needs at least $2^{28}$ tokens under assumptions far beyond current hardware.
+We do not claim general classical simulability or a quantum impossibility.
+\end{abstract}

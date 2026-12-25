@@ -1,0 +1,76 @@
+\clearpage
+\section{Discussion}\label{sec:limits}
+\paragraph{When does quantum attention lose?}
+The three findings combine into one answer for the design we studied. The
+encoding that makes a quantum circuit cheap also shrinks the score range.
+Once the range is below about $2/n$, three things happen together. A running
+mean reproduces each head, so the model loses most of its selective power
+(Sections~\ref{sec:select}--\ref{sec:frozen}). Ideal query complexity becomes
+constant on both sides, so there is no asymptotic speedup left to protect
+(Table~\ref{tab:range}). And whatever selective signal survives is captured
+by a few classical moments whose size does not grow with the context
+(Section~\ref{sec:equal}). At native scale the networks keep their
+predictions and leave a $\sqrt n$ query advantage in principle. There,
+however, low-order moments fail, and the quantum side must pay for loading
+and readout. With explicit loading it loses at every tested length, and
+with free coherent memory it needs contexts of at least $2^{28}$ tokens
+under assumptions far beyond current hardware projections
+(Section~\ref{sec:resources}).
+
+\paragraph{Evidence that cuts against this reading.}
+Several results do not fit a simple story, and a reader should weigh them.
+\begin{itemize}
+\setlength{\itemsep}{1pt}
+\item \emph{Amplification recovers information.} A decoder trained to amplify
+the residual by $n^2$ recovered 86.72\% recall at 256 tokens
+(Table~\ref{tab:ssgain}). Normalization does not erase the signal; it makes
+it small and fragile. A different architecture could exploit it.
+\item \emph{Higher moments do help where the theory says they should.} In the
+amplified regime, second-order moments reduced error relative to
+first-order moments at equal memory in many cells (Section~\ref{sec:equal}).
+Theorem~1's distinction between linear and quadratic summaries is visible on
+real heads, not only in worst-case constructions.
+\item \emph{Rescaling can be gentle.} Multiplying native scores by 0.925 kept
+OPT and SmolLM2 within both predictive limits (Section~\ref{sec:native}). We
+have not found a score scale that is both small enough for the cheap
+encoding and close enough to native to keep predictions; that is an
+empirical gap, not a proof that none exists.
+\item \emph{The query bound leaves room.} Proposition~2 gives a genuine
+quadratic query separation at native scale, and nothing in our analysis
+rules out a cheaper coherent oracle or a consumer that never reads the
+state out.
+\end{itemize}
+
+\paragraph{Limitations.}
+Our theory concerns one centered head with free keys, a single cut and
+fixed widths. Theorem~2 counts real coordinates under continuous encoders,
+and Proposition~3's lower bound is proved only for $n\ge n_0$, which is about
+$1.9\times10^5$ at width 64 with quadratic terms, with an unestimated
+constant $C_1$. The equal-memory experiment uses three models of 125M to
+160M parameters, CNN/DailyMail articles, contexts up to 1,024 tokens and the
+final query of each window. It measures head-level relative error, not
+downstream loss, and its precision extension was added after a first look
+at the data. The resource comparisons are logical counts under explicit
+templates; a better loader, a fused circuit or different hardware prices
+would change them. The readout study in Table~\ref{tab:readout} was not
+independently replicated. None of our experiments measured a quantum device.
+
+\paragraph{What would change the conclusion.}
+A score rule that keeps native-quality predictions while keeping the range
+small enough for cheap loading. A coherent record-and-score oracle costing
+$O(1)$ logical gates with polylogarithmic memory access. A downstream
+quantum consumer that avoids readout. Logical Toffoli times within about
+three orders of magnitude of a classical scalar operation. Each of these
+is an open engineering or modelling question, and each could be tested
+with the protocols released with this paper.
+
+\paragraph{Conclusion.}
+For the quantum transformer we studied, the condition under which quantum
+attention loses its potential advantage is, in practice, the same
+condition that makes it cheap to encode: a small score range. Where the
+range is large enough to matter, the advantage that survives in ideal
+query counts is consumed by data loading and readout. We do not claim that
+quantum attention is classically simulable in general or that a quantum
+advantage is impossible. We claim that any proposal must specify its score
+scale, its access model and its output contract, and that, for the
+choices examined here, classical approximation wins.

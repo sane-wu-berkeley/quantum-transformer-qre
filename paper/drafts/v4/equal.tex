@@ -1,0 +1,146 @@
+\clearpage
+\section{Equal-memory comparison on real heads}\label{sec:equal}
+Theorems~1 and~2 count moments and real coordinates. They do not say whether
+a second-order summary is worth its size once every stored number, every
+quantization scale and every auxiliary statistic is charged in bits. We
+measured this on Pythia-160M, OPT-125M and SmolLM2-135M. Appendix~\ref{app:equal}
+gives the protocol; we summarize it here.
+
+\paragraph{Design.}
+For each of 32 long CNN/DailyMail articles we recorded the exact queries,
+keys and values that every attention kernel received, and built the state
+for one KV head from its first $n\in\{64,128,256,512,1024\}$ tokens, with the
+query at position $n-1$. Each method had to answer every query head that
+reads that KV head. Methods were first- and second-order moments (full or in
+a principal subspace), quantized KV storage, a recent window with sink
+tokens, low-rank storage, key clustering and the mean alone, each over a
+grid of bit widths from 2 to 32. A method's charge is the largest number of
+bits it used for any head. For each budget from $2^{11}$ to $2^{23}$ bits we
+fixed, on prompts 0--15, the best configuration of each family that fits,
+and scored it on prompts 16--31. We report three regimes separately:
+\emph{native} (the network's own scale), \emph{normalized} (unit vectors,
+score $q^\top k/n$) and \emph{amplified} (the same, with centered target and
+gain $n^2$). We also report a \emph{free-key} setting, the setting of our
+theorems, in which the decoder reads exact keys and pays only for value
+information. The score of a configuration is the mean $\log_{10}$ relative
+error over all layers and heads, so $-3$ means errors a thousand times
+smaller than the reference.
+
+We call an advantage \emph{genuine} if a second-order family has the best
+mean test score at that budget, is better than both rivals with
+Benjamini--Hochberg $q<0.05$ over 16 test prompts, and is at least 0.1
+decades (about 21\%) better than each. The 0.1-decade threshold was chosen
+during the analysis, not before it, and we report the cells that pass
+significance without it.
+
+\paragraph{Native scale.}
+Moments fail. The best second-order configuration at any budget was 0.28 to
+0.34 decades better than the mean alone (about half the error), and
+first-order moments were no better than the mean, and worse for Pythia
+(Figure~\ref{fig:native}). Classical storage won all 195
+model--length--budget cells. Within the size of an FP16 KV cache, the best
+classical method reached $-3.7$ to $-3.9$; above it, FP32 storage of FP32
+activations is lossless. The reason is the score range: median native
+ranges are 10 to 31 (Table~\ref{tab:range}), and a truncated Taylor series
+around the mean score cannot follow $e^{z}$ over that interval.
+
+\begin{center}
+\includegraphics[width=\linewidth]{frontier_long_native.png}
+\captionof{figure}{Native scale: test error of the configuration selected on
+calibration prompts at each budget. The dotted line marks the size of an
+FP16 KV cache.}\label{fig:native}
+\end{center}
+
+\paragraph{Normalized scale.}
+Nothing beyond the mean is needed for practical accuracy. The value mean
+alone, stored in 16 bits, reached $-3.1$ to $-3.7$. Higher-order moments
+did improve on first-order moments, but only below a relative error of
+$10^{-6}$: at FP32 precision, second-order moments reached $-7.6$ while
+first-order moments reached $-5.8$ to $-7.6$, and the gap vanished by
+$n=1024$. These differences are four orders of magnitude below any effect
+on a prediction, so we do not count them as an advantage.
+
+\paragraph{Amplified scale, keys stored.}
+This is the one regime in which second-order moments earned their cost.
+They were the best family with a genuine advantage in 46 of 195 cells, 28
+of them at budgets below the FP16 KV size (Table~\ref{tab:equal},
+Figure~\ref{fig:amplified}). The pattern is the same in all three models.
+First-order moments stop improving at a truncation floor that falls with
+length, from about $10^{-3.8}$ (Pythia) or $10^{-2.7}$ (OPT, SmolLM2) at
+$n=64$ to between $10^{-4.2}$ and $10^{-5.1}$ at $n=1024$. Classical storage needs keys precise
+enough to resolve score differences of order $1/n^2$, which takes about 24
+bits per key coordinate. Second-order moments win in the band between those
+two thresholds. Inside it they were 0.3 to 0.9 decades better than
+first-order moments and usually more than two decades better than any
+classical method that fit. Above it, 24-bit KV storage was as good or
+better at $n\le512$ and tied at $n=1024$.
+
+\begin{center}
+\captionof{table}{Amplified regime, 32 long articles, 16 test prompts per
+cell. Counts are over the 13 budgets at each length and the three models.
+``Genuine'' requires $q<0.05$ and at least 0.1 decades against both rivals.}
+\label{tab:equal}\small
+\begin{tabular*}{.95\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+& $n=64$ & 128 & 256 & 512 & 1,024\\
+\midrule
+\multicolumn{6}{l}{\emph{Keys stored: best family at each budget}}\\
+Classical & 28 & 23 & 20 & 17 & 12\\
+First order & 9 & 9 & 9 & 9 & 9\\
+Second order & 2 & 7 & 10 & 13 & 18\\
+\quad of which genuine & 1 & 7 & 10 & 13 & 15\\
+\midrule
+\multicolumn{6}{l}{\emph{Keys free: best family at each budget}}\\
+Quantized values & 26 & 20 & 15 & 12 & 7\\
+First order & 4 & 9 & 9 & 9 & 9\\
+Second order & 0 & 1 & 6 & 9 & 14\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\paragraph{Amplified scale, keys free.}
+When the decoder can read exact keys, storing the values alone at 24 bits
+reached $-7.1$ to $-7.6$ in every model and length, well within the FP16 KV
+size. Second-order moments were best only at smaller budgets, in 30 cells
+(27 genuine, mostly at $n\ge256$), where 24-bit values do not yet fit. Free
+keys therefore help the classical cache far more than they help the moment
+summary (Figure~\ref{fig:freekey}).
+
+\paragraph{Priced against unpriced.}
+At the same FP32 precision and with memory ignored, which is the comparison
+Phase~14 could make, second-order moments beat first-order moments by 2.5
+to 3.5 decades in the amplified regime. Pricing the second moment cuts that
+advantage to 0.3 to 0.9 decades and confines it to a band of budgets. The
+Phase~14 precision result was correct, but it overstated the practical
+value of higher moments.
+
+\paragraph{Answer.}
+Higher-order moments provide a genuine advantage after full storage costs
+only under three conditions together: the amplified, centered target; keys
+that must be stored; and a budget between the first-order truncation floor
+and the size at which 24-bit key storage fits. At native scale, which is how
+the networks compute, they lose to the best classical cache at every budget.
+The anchor set of 32 Phase~14 windows ($n\le256$, standard grid only)
+reproduced every qualitative finding.
+
+\begin{center}
+\includegraphics[width=\linewidth]{frontier_long_amplified.png}
+\captionof{figure}{Amplified regime with stored keys. Second-order moments
+(orange) win between the first-order floor (blue) and the budget at which
+high-precision KV storage (green) fits.}\label{fig:amplified}
+\end{center}
+
+\begin{center}
+\includegraphics[width=\linewidth]{frontier_long_amplified_freekey.png}
+\captionof{figure}{Amplified regime with free keys. Values alone at 24 bits
+reach the precision floor within the FP16 KV size at every length.}
+\label{fig:freekey}
+\end{center}
+
+\paragraph{Limits of this experiment.}
+The prompts are news articles and the models are small. The error is
+measured per head, not on predictions. The classical grid is coarse: mixed
+key and value widths between 16 and 24 bits, or centering keys before
+quantization, could move the classical curve left and shrink the
+second-order band. The FP32 and 12--24-bit extension was added after a first
+look at Pythia and run on the long set only.

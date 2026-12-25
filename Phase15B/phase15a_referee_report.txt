@@ -1,0 +1,232 @@
+Referee report on Theorem 14.1 (Phase 14)
+ · 
+Theorem 14.1 is mathematically correct as stated, with minor gaps in presentation and an additive constant that is far larger than the leading terms at realistic widths. Its novelty is modest. I recommend presenting it as a supporting proposition rather than the paper’s sole central contribution.
+1. Verdict on mathematical correctness
+I reconstructed the upper and lower bounds from first principles and found no error that invalidates Theorem 14.1. I could not construct a counterexample. The additive-constant claim holds under the stated per-input success probability, for randomized and discontinuous encoders, uniformly in 0 ≤ H ≤ n/2 and R ≤ n^L, once n exceeds a threshold depending on h, p and L.
+The written proof is sound in substance but has gaps a journal referee would flag:
+Model outside the statement. Fixed message length, public parameters, free keys, oblivious inputs and unbounded computation appear in prose before the theorem, not in it.
+Unquantified threshold. “Uniformly ... as n grows” needs an explicit n ≥ n0(h,p,L). Each of the M+1 prefix groups must hold a fraction of at least 1/(2(M+1)), which needs N ≥ 2(M+1), and the Taylor remainder must stay below about δ/2.
+Informal probability step. The sentence “the same tapes can be used across counterfactual tests because only their marginal success matters” is correct, but it should be stated as Yao’s averaging principle (Section 4, Step 4).
+Loose dependence on α. The test family needs about 4/α suffix labels and 4M/α queries, so the count loses about 16M/α² bits. Averaging over interpolation certificates (Section 4) cuts the loss to about 2M log2(4/α) bits.
+Notation clash. Page 3 defines Z as an average; page 2 uses Z_i as a sum (Z_i ≤ n e^{1/n}). Each computation is right in its own notation.
+Redundant term. Under R ≤ n^L the j = L term of (1) is identically zero.
+Range of H. The restriction H ≤ n/2 is not needed. Section 5 gives the statement for every H ≤ n − 2(M+1).
+None of these changes the conclusion. The one substantive caveat is about meaning, not validity: the O(1) term is not small. With h = p = 64, g = n² and δ = 0.05, the explicit code in codec.py uses about 6 × 10^7 bits at n = 1024, against 4 × 10^4 bits for the two leading terms (Section 5).
+2. The statement as checked
+Inputs. Keys k_i and the query q lie in the unit ball of R^h; values v_i lie in the unit ball of R^p; i = 1, ..., n. Scores are z_i = q·k_i/n, so |z_i| ≤ 1/n. The prefix has N = n − H pairs, the suffix H pairs. Write a = N/n and b = H/n.
+Target.
+Protocol. The public parameters (n, H, h, p, L, g, δ) fix a message length B in advance. The encoder sees the N prefix pairs and a random tape. The decoder sees the message, all n keys, the H suffix values, the query and the tape. Public and private coins are allowed, inputs are chosen independently of the coins, and computation is free. Success means Euclidean error at most δ with probability at least α for every fixed input (prefix, suffix, query).
+Notation. For a multi-index β with 1 ≤ |β| ≤ L, a_j = C(h+j−1, j) counts monomials of degree j, M = Σ_j a_j = D_L − 1, R = g/δ and ℓ(x) = log2 max(1, x). Assign weights ω_β = n^{−|β|} to the centered prefix moments and ω_0 = H/n² to the prefix mean, and set
+Theorem 14.1 (as verified). Fix h, p, L ≥ 1 and 0 < α ≤ 1. There are n0, C1, C2 depending only on (h, p, L, α) such that for all n ≥ n0, all 0 ≤ H ≤ n/2 and all g, δ > 0 with R ≤ n^L, the minimum message length B* satisfies W(R) − C1 ≤ B* ≤ W(R) + C2. The upper bound is deterministic and holds for all queries at once; the lower bound holds against randomized, discontinuous encoders with per-input success α. One may take C2 = p(M+1)(log2(64M√p) + 1).
+3. Independent proof: upper bound
+Two identities carry the whole argument. I checked both by hand and numerically (residual 1.4 × 10^−17 for the decomposition).
+Lemma A (expansion). Let T_β = n^−1 Σ_i k_i^β (v_i − v̄) be the full centered moments. Since (q·k)^j = Σ_{|β|=j} (j!/β!) q^β k^β and T_0 = 0,
+The remainder bound uses |e^z − P_L(z)| ≤ e^{|z|}|z|^{L+1}/(L+1)! and |v_i − v̄| ≤ 2.
+Lemma B (mean decomposition). Let u, w be the prefix and suffix value means, A_β, B_β the prefix and suffix averages of k^β, C_β = N^−1 Σ_pre k^β(v − u) and D_β = H^−1 Σ_suf k^β(v − w). Writing v − v̄ = (v − u) + b(u − w) on the prefix and (v − w) − a(u − w) on the suffix gives
+The decoder knows A_β, B_β, D_β, w and Z. It lacks only u and the C_β.
+Encoder. Quantize each coordinate of C_β (weight ω_β) and of u (weight ω_0) on [−2, 2] with 2^t midpoints, where t = max{0, ⌈log2(64M√p Rω)⌉}. All coordinates lie in [−2, 2] because |k^β| ≤ 1. Each quantized vector X then satisfies ω‖ΔX‖ ≤ 2√p 2^−t ω ≤ 1/(32MR); with t = 0 the bound ‖X‖ ≤ 2 gives the same conclusion.
+Error. By Lemma B, |A_β − B_β| ≤ 2 and b n^{−|β|} ≤ H/n²,
+Summing over the M multi-indices with |q^β|/β! ≤ 1 and multiplying by g/Z ≤ g e^{1/n}, quantization costs at most 3e^{1/n}δ/32. Using R ≤ n^L, the remainder costs at most 2e^{2/n}δ/((L+1)! n). The total is below δ for n ≥ 2, deterministically and for every query.
+Length. Each of the p(M+1) scalars uses at most ℓ(Rω) + log2(64M√p) + 1 bits, which gives B* ≤ W(R) + C2. The codec in codec.py implements exactly this scheme; my rerun of test_codec.py reproduced its maximum errors 0.000818 (3,456 message tests) and 0.000421 (1,152 stream queries) at tolerance 0.05, and 200 further random layouts gave at most 0.00054. These runs check the construction, not the theorem.
+4. Independent proof: lower bound
+The lower bound follows the same four steps as theory.tex. I restate each with explicit constants and mark where the written version needs tightening.
+Step 1. A cube of independently variable moments. Let X_L = {x/L : x ∈ Z^h_{≥0}, |x|_1 ≤ L}, a set of M+1 points in the unit ball that is unisolvent for polynomials of degree at most L. Assign the prefix keys to these points in groups as equal as possible; for N ≥ 2(M+1) each group fraction f_x lies in [1/(2(M+1)), 2/(M+1)]. Give group x one value y_x ∈ R^p. The map Ψ from (y_x) to (u, C_β) is the invertible Vandermonde-type map V^T diag(f), followed by the triangular change C_β = raw_β − A_β u. Since f ranges over a compact set of positive vectors, ‖Ψ^−1‖ ≤ κ(h,p,L) for all large n. Hence the cube Q = [−c0, c0]^{p(M+1)} of parameters θ = (u, C) is attainable with ‖y_x‖ ≤ 1, where c0 = 1/(κ√(p(M+1))). The written proof says this correctly but leaves N ≥ 2(M+1) implicit.
+Step 2. Tests fixed in advance. Choose S distinct labels t in [−1, 1] with minimum spacing σ; suffix label t means all H suffix pairs equal (t e_1, 0). Choose J queries in the unit ball such that every M of them make the matrix (q^β) over 1 ≤ |β| ≤ L invertible, with inverse norms at most Γ. Such queries exist: each M-subset determinant is a nonzero polynomial in the query coordinates, and a finite union of proper zero sets cannot cover an open set. Take S = ⌈4/α⌉ and J = ⌈(4/α + 2)M⌉. Then J + (S−1)(M−1) < αSJ/2, so every set of at least αSJ/2 tests contains two labels with at least M queries each. For H = 0 all labels coincide and one label with M queries suffices.
+Step 3. Rigidity. Fix all tapes. Suppose θ, θ′ ∈ Q produce the same message and both succeed on M queries under each of two labels t ≠ t′. The decoder’s output is then identical for both, so |F_θ − F_θ′| ≤ 2δ on those 2M tests. With zero suffix values, Lemma B gives T_β(t) = aC_β + ab(A_β − B_β(t))u, and B_{e1}(t) = t. Subtracting Lemma A for θ and θ′ and using R ≤ n^L,
+Interpolating on the M queries gives ‖ΔT_β(t)‖ ≤ 3Γ√M β! n^{|β|}/R. For β = e_1 the two labels give ΔT_{e1}(t) − ΔT_{e1}(t′) = ab(t′ − t)Δu, so with a ≥ 1/2
+where K0 depends on Γ, σ, L and M only. The second bound uses a‖ΔC_β‖ ≤ ‖ΔT_β(t)‖ + 2ab‖Δu‖ and |β| ≥ 1. This matches inequality (4) of theory.tex.
+Step 4. Packing and Yao’s principle. In Q take the product grid G with spacing 2K0/(Rω_i) in coordinate i (one point when the spacing exceeds 2c0). Two distinct grid points differ in some coordinate i by at least 2K0/(Rω_i), so Step 3 forbids them from sharing both a message and two useful labels. Counting,
+Now let θ be uniform on G and the test uniform on the SJ tests. Each fixed input succeeds with probability at least α over the coins, so some fixed tape ρ (encoder and decoder coins together) succeeds on at least an α fraction of (θ, test) pairs. This is the only use of randomness, and it is valid because inputs do not depend on the coins. Under ρ, at least an α/2 fraction of grid points succeed on at least αSJ/2 tests (Markov). On these points the map θ ↦ (message, success set) is injective by Step 3, so 2^B · 2^{SJ} ≥ (α/2)|G| and
+This is the lower bound with C1 = p(M+1) log2^+(K0/c0) + SJ + log2(2/α), where SJ ≈ 16M/α². □
+Sharper dependence on α (optional). Call a choice of two labels and M distinct queries for each a certificate. For each certificate and each message at most one good grid point succeeds on all its 2M tests, so the number of (good point, certificate) incidences is at most 2^B times the number of certificates. If a point succeeds on a fraction f ≥ α/2 of tests, Jensen’s inequality applied to the convex map f ↦ (f − M/J)^M shows that a uniform certificate is fully successful with probability at least (α/4)^{2M}/2 once J ≥ 4M/α and S ≥ 2(4/α)^M. Hence B ≥ W(R) − p(M+1) log2^+(K0/c0) − 2M log2(4/α) − log2(4/α). This replaces the 16M/α² loss with one logarithmic in 1/α.
+5. Adversarial review
+I tried each attack the brief lists. None breaks the theorem as stated; several show where its scope ends.
+Attack
+Outcome
+Consequence for the paper
+Zero suffix, H = 0
+Holds. The mean term vanishes and one suffix label suffices.
+Recovers the bit analogue of Theorem 2.
+H = n/2
+Holds. ω_0 = 1/(2n), the same order as degree one.
+Explains the extra p log2 n bits.
+Growing suffix, H > n/2
+Outside the statement, but true with weights (N/n)n^−j for C_β and NH/n³ for u, for all H ≤ n − 2(M+1).
+Extend the theorem or say why H ≤ n/2 is kept.
+Prefix shorter than 2(M+1)
+The moment cube loses dimensions; (1) can fail.
+State the threshold explicitly.
+R > n^L for the chosen L
+Choose a larger L. R growing faster than every power of n is not covered.
+State that g grows polynomially.
+Randomized encoders, public and private coins
+Covered by Yao averaging with per-input success α.
+Correct as claimed.
+Arbitrary discontinuous encoders
+Covered: the lower bound counts messages and uses no topology.
+Correct as claimed.
+α tending to 0 with n
+Not covered. The written loss grows like 16M/α²; the sharper argument gives 2M log2(4/α).
+Keep α fixed or adopt the sharper count.
+Inputs chosen after seeing coins or earlier outputs
+Not covered.
+Say the adversary is oblivious.
+Keys not freely accessible
+Theorem does not apply. The decoder uses each suffix key and computes Z exactly.
+Main limitation for KV-cache claims.
+Online streaming, unknown H or n
+Single-cut bound only. A stream state must answer every cut, so Ω(log n) follows, but the upper bound pD_L log2(2nU+1) is far larger.
+Do not call this a streaming lower bound.
+Ordinary scale, g = O(1)
+B* = O(1): every term of (1) is bounded.
+Without amplification the theorem says nothing.
+Realistic widths, h = p = 64
+The O(1) term dominates by three orders of magnitude (table below).
+Quantify the constant; avoid “additive constant” as praise.
+The last row is the most consequential. The constant C2 grows like p(M+1)log2(M√p), and C1 depends on interpolation constants that are not even estimated. For g = n², δ = 0.05 and L = 3, the explicit code compares with the leading terms ph log2 n + p log2 H as follows:
+h = p
+n
+Bits used by codec.py
+Leading terms of (1)
+1
+1,024
+57
+19
+1
+1,048,576
+75
+39
+64
+1,024
+59,666,816
+41,536
+64
+4,096
+53,817,856
+49,856
+64
+1,048,576
+30,422,016
+83,136
+At h = 64, the degree-two and degree-three monomials (2,080 and 45,760 of them) each carry 19 to 29 bits per coordinate at n = 1,024 although ℓ(R/n^j) is bounded. The asymptotic regime begins only when n is astronomically large. This does not make the theorem false, but it means its leading terms predict nothing about memory in real models.
+Counterexample search. I looked for inputs where a message shorter than W(R) − C1 succeeds. Every such attempt reduces to two grid points sharing a message and a certificate, which Step 3 excludes. The one place a counterexample could live is a failure of unisolvence; the grid X_L and generic queries rule that out.
+6. Comparison with the closest prior results
+No source I found states Theorem 14.1 or a bit bound for a centered head with free keys. The closest works differ in what is hidden, what the decoder sees and how success is measured.
+Work
+Model
+What the decoder sees
+Bit result
+Relation to Theorem 14.1
+He and Yu, arXiv:2611.38381 (v2, Dec 3, 2026)
+Nonlinear widths of attention states; Sec. III.C fixes keys and compresses scalar values
+Fixed keys, probe queries
+None: real coordinates only; the paper says it stops short of finite-bit KV bounds
+Supplies the Borsuk–Ulam collision behind Theorem 2 (Thms 10, 12; Eq. 27). Not a bit count.
+He and Yu, arXiv:2612.10650 (v1, Dec 8, 2026)
+Suffix of up to H tokens exposes a hidden partition mass
+Public constant values; keys from {0, e_1, ..., e_m}, not free
+Deterministic Θ(m log(1+min{L,H})); randomized triple-log; terminal randomized Θ(m)
+Closest in theme. Different hidden quantity (mass, not mean), raw scores, all queries in one success event.
+Barthelmé and Usevich, SIMAX 42(1):17–57, 2021
+Flat-limit spectra of kernel matrices on fixed points
+Not applicable
+None
+Thm 6.2 and Eq. (51) give λ_min(E) = Θ(n^−s) on page 2. Correctly applied.
+Chen et al., arXiv:2606.07205
+Streaming attention, d polylogarithmic in n
+Stored summary, keys not free
+Θ̃ space via INDEX reduction
+Different regime: no fixed-dimension, small-score result.
+Chen et al., arXiv:2610.35020
+Token eviction under bounded key–query cosine similarity, d = ω(log n)
+Retained tokens
+Counts tokens, per-query success 2/3
+Shares the per-query criterion only.
+Haris and Onak, arXiv:2502.15955
+KV-cache compression barriers
+Keys not free
+Θ(nd) for d = Ω(log n); Ω(d e^d) for d = o(log n)
+Shows that bit bounds without free keys are a different problem.
+Kolmogorov and Tikhomirov, Uspekhi Mat. Nauk 14(2):3–86, 1959
+ε-entropy of sets in function spaces
+Not applicable
+log N(ε) of a box = Σ log max(1, side/ε) + O(dim)
+Supplies the shape of (1) once the moment cube and weights are found.
+The structure of (1) is exactly the metric entropy of a box whose sides are Rω_i, measured in a weighted sup norm. The randomized lower bound is Yao’s principle plus a fooling-set count, as in standard one-way communication complexity. Sanford, Hsu and Telgarsky (arXiv:2306.02896) use communication complexity for transformer lower bounds, but for different functions.
+Reference verification. I opened the arXiv abstract or HTML page for every theorem-relevant item in records.tex and in rows 14, 16, 17, 19, 20 and 21 of Attention_Reference_Audit.csv.
+Reference
+Exists
+Matches the claim in Phase 14
+He and Yu, arXiv:2611.38381
+Yes; authors Jun He and Deying Yu
+Yes: Sec. III.C, Thms 10 and 12, Eq. (27) as described
+He and Yu, arXiv:2612.10650
+Yes
+Yes: hidden partition mass, public constant values, restricted dictionary
+Barthelmé and Usevich, SIMAX 2021
+Yes; vol. 42, no. 1, pp. 17–57
+Yes: Thm 6.2, Eq. (51) in arXiv v3
+Chen et al., arXiv:2606.07205
+Yes; Chen, Feng, Indyk, Kapralov, Kochetkova, Prokhorov
+Yes
+Chen et al., arXiv:2610.35020
+Yes; same six authors
+Yes
+DeVore, Howard and Micchelli, 1989
+Yes; manuscripta math., via Crossref and library records
+Not re-read; context only
+Cohen et al., FoCM 2022
+Yes; arXiv:2009.09907
+Not re-read; context only
+The high five-digit arXiv suffixes look unusual, but each page resolved with matching metadata. All four 2026 preprints are unrefereed. Coauthors should still open each PDF before submission, because my reading of theorem statements went through a text-extraction tool. I did not re-verify the remaining 38 CSV rows, which concern quantum hardware and attention applications and do not bear on Theorem 14.1.
+7. Novelty assessment
+Theorem 14.1 does not follow verbatim from any single prior result, but every step of its proof is a standard tool. Its new content is one elementary identity and the bookkeeping that turns it into a sharp bit count.
+Established techniques used in the proof
+Truncated Taylor moments as an attention summary: the polynomial method in Chen et al. and the Taylor-attention line cited in the v3 manuscript (rows 10–12 of the audit CSV).
+Uniform scalar quantization with weights matched to sensitivity.
+Unisolvent point sets and interpolation on generic query sets, standard in multivariate polynomial approximation.
+Metric entropy of a finite-dimensional box (Kolmogorov and Tikhomirov, 1959).
+Yao’s averaging principle and fooling-set counting for randomized one-way protocols.
+Borsuk–Ulam collisions for continuous encoders (He and Yu, Thms 10 and 12) in the page 2 and page 6 extensions.
+Conclusions that appear to be new
+The decomposition T_β = aC_β + bD_β + ab(A_β − B_β)(u − w) and its consequence: a prefix mean that drops out of a centered head returns with weight gH/n² once H suffix tokens arrive. This is a two-line identity, but I found no source that states it or prices it.
+The full formula (1), uniform in H and R, with matching upper and lower bounds to an additive constant.
+Model robustness: deterministic all-query codes and randomized per-input codes need the same number of bits up to O(1). This contrasts with He and Yu’s horizon paper, where randomization changes the rate from logarithmic to triple-logarithmic. The contrast is worth one sentence in the paper, but it is expected in fixed dimension, where a packing bound leaves randomization nothing to exploit.
+How a referee in approximation theory would likely read it. Once Lemmas A and B are written down, the theorem is a finite-dimensional entropy computation, close to an exercise. A referee in machine learning would ask instead why the model uses scores q·k/n, squared gain and free keys, since in that regime ordinary attention needs O(1) bits. The novelty is therefore real but modest, and it rests on the modelling choices more than on the mathematics.
+8. Required revisions before journal submission
+Items 1 to 6 are needed for the proof to pass review. Items 7 to 12 are needed for the claims to match what is proved.
+Proof and statement
+Put the full model inside the theorem: message length fixed by public parameters, free keys, suffix values given, per-input success α, oblivious inputs, unbounded computation.
+Replace “uniformly ... as n grows” by explicit constants n0, C1, C2 as in Section 2, and state N ≥ 2(M+1).
+Rewrite the randomness step of the lower bound as Yao’s principle, as in Section 4, Step 4.
+Specify S and J and report the resulting loss, or adopt the certificate argument that makes the loss logarithmic in 1/α.
+Use one definition of Z throughout pages 2 and 3.
+Drop the j = L term of (1) or say why it is kept.
+Scope and framing
+Either extend the theorem to H ≤ n − 2(M+1) with weights (N/n)n^−j and NH/n³, or explain the restriction to H ≤ n/2.
+State early that for g = O(1) the bound is O(1) bits, and justify the scaling q·k/n and squared gain as a model of something that occurs in trained networks. Without that, readers will see the result as an artifact of the chosen scale.
+Quantify the constant. Report the table in Section 5 or an analytic bound on C1 and C2, and remove wording that suggests the bound is tight in practice.
+Keep “free keys” and “single cut” in every sentence that quotes (1). Do not describe the result as a KV-cache or streaming lower bound.
+Cite metric entropy (Kolmogorov and Tikhomirov) and Yao’s principle as the source of the proof structure, and present the mean decomposition as the problem-specific contribution.
+Have a coauthor check the lower bound independently, as the Phase 14 README already asks, and open each 2026 preprint before citing its theorem numbers.
+9. Recommendation
+Theorem 14.1 should not be the paper’s sole central contribution in its current form. It is correct, but a referee can reasonably call it a routine entropy computation in a regime (scores q·k/n, free keys, polynomial gain) that ordinary attention does not occupy.
+I see two sound options:
+Keep it as a supporting proposition. Present it inside the existing argument about what survives score normalization, next to Theorems 1 and 2, with the mean decomposition as its message. This needs only the revisions in Section 8.
+Make it central only after strengthening it. At least one of these would change the assessment: charge the keys (store key moments instead of reading keys), allow h and p to grow with explicit constants, prove a streaming bound with unknown final length, or cover a score scale that trained models actually use.
+Option 1 is the safer route to submission. Option 2 is a new research project and should not delay the current draft.
+10. Search method and sources
+I read Phase14/main.tex, audit.tex, theory.tex, codec.py, records.tex, README.md and protocol.md, and paper/drafts/v3/theory.tex, references.tex and Attention_Reference_Audit.csv, from a read-only clone of commit 4d611b9. I did not modify the repository. I reran test_codec.py and my own checks of Lemma B, the page 3 example and 200 random codec layouts in a scratch copy.
+Search: arXiv abstract and HTML pages for each cited identifier; the SIAM publisher page; Math-Net.ru; Crossref and library records through web search. Queries covered KV-cache compression lower bounds, streaming attention space complexity, bit complexity of attention summaries with Taylor moments, Kolmogorov–Tikhomirov ε-entropy, and communication-complexity lower bounds for transformers. I did not search MathSciNet, zbMATH or Scopus, so an older approximation-theory result with the same shape could exist. The novelty judgement above should be read with that limit.
+Sources opened:
+He and Yu, arXiv:2611.38381
+He and Yu, arXiv:2612.10650
+Barthelmé and Usevich, SIMAX 42(1) and arXiv:1910.14067v3
+Chen et al., arXiv:2606.07205
+Chen et al., arXiv:2610.35020
+Haris and Onak, arXiv:2502.15955
+Han et al., BalanceKV, arXiv:2502.07861
+Huang and Chen, arXiv:2611.06055
+Sanford, Hsu and Telgarsky, arXiv:2306.02896
+Kolmogorov and Tikhomirov, 1959
+Cohen et al., arXiv:2009.09907 (search record only, not opened)

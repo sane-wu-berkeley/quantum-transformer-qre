@@ -1,0 +1,232 @@
+\clearpage
+% Requires amsmath and amssymb. The manuscript can include this file alone.
+\section{Approximating an amplified attention head}
+\label{sec:p13-moment}
+A small difference can matter if we multiply it by a large number.
+Here $n$ counts visible positions, $g$ is that multiplier and $d$
+denotes polynomial degree. A moment is a sum of values weighted
+by a power or product of key coordinates.
+
+Write $z_i=x^\top k_i$ for the $n$ visible scores, with any common
+scale absorbed into $x$. Let $\|v_i\|_2\le V$, $\bar v=n^{-1}\sum_i v_i$,
+$p_i=e^{z_i}/\sum_j e^{z_j}$, and $\mu=\sum_i p_i v_i$.
+We study a modified head that returns $F=g(\mu-\bar v)$, where $g\ge0$ is known.
+For $P_d(z)=\sum_{j=0}^d z^j/j!$, define $p^{(d)}$ by normalizing
+$P_d(z_i)$ and define $\mu_d,F_d$ analogously. Thus $F_0=0$.
+We assume nonnegative polynomial weights with positive sum.
+This holds for every degree when $|z_i|<1$ by pairing terms, and
+for degree two on the entire real line.
+
+\paragraph{Lemma 1 (row error).}
+Let $b=\max(0,\max_i z_i)$, $\bar z=n^{-1}\sum_i z_i$ and
+$M_j=n^{-1}\sum_i|z_i|^j$. Then
+\begin{equation}\label{eq:p13}
+ {\rm TV}(p,p^{(d)})\le B_d:=e^{b-\bar z}\frac{M_{d+1}}{(d+1)!},
+ \qquad \|F-F_d\|_2\le 2gVB_d .
+\end{equation}
+The ordinary attention output obeys the same bound with $g=1$.
+
+\paragraph{Proof.}
+For nonnegative vectors $a,c$ of positive masses $A,C$,
+\[
+ \tfrac12\|a/A-c/C\|_1
+ \le (\|a-c\|_1+|A-C|)/(2A)\le \|a-c\|_1/A.
+\]
+Taylor's remainder gives $|e^{z_i}-P_d(z_i)|\le
+e^b |z_i|^{d+1}/(d+1)!$. Jensen's inequality gives
+$\sum_i e^{z_i}\ge ne^{\bar z}$. The value error follows by
+the triangle inequality because the uniform term cancels. $\square$
+
+\paragraph{A test for linear accuracy.}
+Let $r=\|z\|_2$. For $V>0$ the linear error in units of $V$ is bounded by
+$g e^{r(1+1/\sqrt n)}r^2/n$. Thus for bounded $r$ and $g=O(n^2)$,
+$r^2=o(1/n)$ suffices. One score of order $1/n$ with all others
+zero satisfies this condition. A dense row of such scores
+may fail it. The quadratic guarantee for $|z_i|\le1/n$ is
+\[
+ \|F-F_2\|_2\le gVe^{2/n}/(3n^3).
+\]
+
+\paragraph{Which scale is available?}
+Unit input rows, global Frobenius input scale $\sqrt n$, and a common
+operator bound on query and key weights give $|z_i|\le1/n$ by
+Cauchy--Schwarz. Normalizing projected scores by
+$\|Q\|_F\|K\|_F$ gives only $r\le\|q\|_2/\|Q\|_F\le1$ in general.
+The latter needs its own row estimates. A constant shift of logits
+preserves softmax but changes a Taylor approximation.
+
+\paragraph{One weak match.}
+Suppose one key has score $\delta=1/(\sqrt{2}\,n)$ and all others have
+score zero. Let the values sum to zero and let $v_*$ be the matched
+value. With gain $n^2$ the exact and linear outputs are
+\[
+ n^2\frac{e^\delta-1}{n+e^\delta-1}v_*
+ \quad\text{and}\quad n^2\frac{\delta}{n+\delta}v_* .
+\]
+Both tend to $v_*/\sqrt2$. The mean gives zero. The difference
+between exact and linear is $O(1/n)$. A single weak match can
+therefore survive amplification and still be easy to reproduce.
+\clearpage
+\subsection{When a linear cache loses the answer}
+Consider four equally common records. Two have key zero, one has
+key $-1$ and one has key $+1$. Give the two zero keys value $-1$
+and the others value $+1$. Now reverse every value sign. The
+two lists have the same mean value and the same sum of key--value
+products, both zero. A linear cache cannot tell them apart.
+
+For a query with scores $k_i/n$, the exact amplified output of the
+first list, repeated to length $n$ divisible by four, is
+\[
+ n^2\,\frac{\cosh(1/n)-1}{\cosh(1/n)+1}\longrightarrow\tfrac14 .
+\]
+The reversed list gives its negative. The statistic $\sum_i k_i^2v_i$
+distinguishes the lists immediately. This example uses a free query.
+Appendix~\ref{app:pair} constructs the same obstruction with unit
+input rows, shared projection matrices and a final query token.
+
+\paragraph{Theorem 1 (fixed moments).}
+Suppose the decoder knows the keys, the query, the length $n$ and
+the gain $g_n>0$. Its only information about the values is
+$H_j=\sum_i k_i^{\otimes j}v_i^\top$ for $0\le j\le d$.
+Assume $\|v_i\|_2\le1$ and $|z_i|\le1/n$. For each fixed integer
+$d\ge0$, the smallest worst-case expected Euclidean error is
+\[
+ \inf_{\widehat F}\sup_{\rm inputs}
+ \mathbb E\|\widehat F-F\|_2=\Theta_d(g_n n^{-(d+1)}).
+\]
+The expectation allows the decoder to randomize. The upper bound
+uses Lemma 1 and the lower bound uses two inputs with the same
+summaries. We give the full proof in Appendix~\ref{app:pair}.
+
+\paragraph{What this means for the cache.}
+For $g_n=n^2$, the error grows like $n$ if we keep only the
+mean. It can stay bounded away from zero with linear moments.
+Quadratic moments reduce the worst-case rate to $1/n$.
+The lower bound concerns the best use of those moments, including
+nonlinear functions of their entries.
+
+For keys of width $h$, all monomials through degree $d$ give
+$D_d=\binom{h+d}{d}$ features. The count includes one constant.
+A linear cache can fail because it kept the wrong features or
+because it kept too few numbers. To separate these explanations,
+we next let the encoder choose any continuous function of the values.
+\clearpage
+\subsection{How many real numbers must a summary retain?}
+We now give the encoder the full list of keys and values. It must
+write its summary before seeing the query. At query time the decoder
+can still read every key, but it has lost access to the values.
+This models the information needed to answer a query. It places
+no limit on the cost of reading keys or building the summary.
+
+\paragraph{Attribution.}
+The lower-bound technique in Theorem~2 is not new. He and Yu~\cite{he}
+(Section III.C, Theorems 10 and 12) fix the keys, choose a finite set of
+probe queries and use the Borsuk--Ulam theorem to force two opposite value
+assignments to share an encoding. We adapt that argument from scalar to
+vector values and from a single degree to every polynomial degree $d$, and
+we add the centering and the gain $g_n$. The flat-limit eigenvalue scales
+of Barthelm\'e and Usevich~\cite{flat} explain why the rates are powers of
+$n$. What Theorem~2 adds is the exact coordinate threshold $p(D_d-1)$ for
+a centered, amplified vector-valued head. Readers who know nonlinear widths
+should read it as a short application of those tools.
+
+\paragraph{Theorem 2 (continuous summaries).}
+Fix key dimension $h\ge1$, value dimension $p\ge1$ and a nonnegative
+integer $m$. Keys, queries and values lie in their Euclidean unit
+balls. Set $z_i=q^\top k_i/n$. For each key list the encoder maps
+the values continuously into $\mathbb R^m$. Allow any deterministic
+decoder and let $e_m(n)$ be the infimum of its worst-case Euclidean
+error over such encoder--decoder pairs. Choose $d$ so that
+\[
+ p(D_d-1)\le m < p(D_{d+1}-1),\qquad D_j=\binom{h+j}{j}.
+\]
+Then, for any known sequence $g_n>0$,
+\[
+ e_m(n)=\Theta_{h,p,d}(g_n n^{-(d+1)})\qquad(n\to\infty).
+\]
+
+\paragraph{Upper bound.}
+Store one $p$-vector $\sum_i k_i^\beta(v_i-\bar v)$ per
+nonconstant monomial $k^\beta$ of degree at most $d$. Here $\beta$
+is a vector of nonnegative integer exponents. The missing constant
+term is zero. The decoder computes the denominator from the keys
+and forms the numerator by expanding $P_d(q^\top k_i/n)$.
+This gives $F_d$ exactly and costs $p(D_d-1)$ real coordinates.
+Lemma 1 gives the claimed error.
+
+\paragraph{Why fewer coordinates can fail.}
+Choose $D_{d+1}$ key locations at which a polynomial of degree at
+most $d+1$ is determined by its values. Vary one value vector per
+location while holding their sum at zero. The encoder has fewer
+coordinates than this family has free parameters. Continuity forces
+some opposite assignments to have identical summaries. A query at
+one of the key locations separates their outputs by at least a
+constant times $g_n/n^{d+1}$. Appendix~\ref{app:continuous} proves
+the separation and the collision.
+
+\paragraph{Limits.}
+For one key coordinate and one value coordinate, the thresholds
+are particularly simple. A single number gives degree one. Two
+give degree two. The count applies to a completed summary in exact real arithmetic.
+A streaming implementation can require extra state while it updates
+the mean. A discontinuous map can encode arbitrarily many real
+numbers in one real coordinate. Our result does not cover it, a
+randomized encoder, or a decoder with a second pass over the values.
+The constants depend on the fixed dimensions.
+\clearpage
+\subsection{What the cache costs to maintain}
+We now count both key and value storage. Theorem 2 instead gave
+the decoder the keys for free.
+Let the key width be $h$, the value width be $p$, and
+$D_d=\binom{h+d}{d}$. For multi-indices $\beta$ with $|\beta|\le d$
+define $\phi_d(k)_\beta=k^\beta/\sqrt{\beta!}$. The multinomial
+theorem gives $\phi_d(x)^\top\phi_d(k)=P_d(x^\top k)$. Maintain
+\[
+ C_d=\sum_{i=1}^n\phi_d(k_i)[1,v_i^\top],\qquad
+ [a,b^\top]=\phi_d(x)^\top C_d,\qquad \mu_d=b/a .
+\]
+Each append is one outer product addition. For a sliding window,
+subtract the departing item, which must be accessible. A prefix-wide
+scalar can vary with time if folded into $x$ at query time. Changes
+to past keys that cannot be represented this way may require rebuilding.
+
+\paragraph{Accounting.}
+At fixed degree the dense implementation uses $D_d(p+1)$ stored
+scalars and order $D_d(p+1)$ work per update or query. Building
+from a cold cache costs order $nD_d(p+1)$. Norm bookkeeping, projections
+and any eviction history cost extra. At $h=p=64$ the linear summary
+stores 4,225 numbers and the quadratic summary stores 139,425.
+An ordinary KV cache stores $128n$ numbers. The quadratic summary
+first uses fewer numbers at $n=1,090$. This comparison assumes equal
+scalar precision and excludes history. It is not a latency crossover.
+Section~\ref{sec:equal} replaces scalar counts by bits, including every
+quantization parameter, and measures error on real heads.
+
+\paragraph{Numerical precision.}
+Let $a'=a-n$ and $b'=b-n\bar v$ be contributions from positive
+degrees, accumulated directly. Then
+$F_d=g(b'-a'\bar v)/(n+a')$. This form avoids subtracting two
+nearly equal normalized outputs. If the unamplified signed vector
+has additional arithmetic error at most $\eta$, the total bound is
+$2gVB_d+g\eta$. At gain $n^2$ vanishing worst-case arithmetic error
+therefore calls for $\eta=o(n^{-2})$ unless additional cancellation
+can be established. The theorem counts real scalars, not bits.
+
+\paragraph{From rows to predictions.}
+Use the maximum Euclidean error across visible positions. Suppose
+the approximate layer $\ell$ is $L_\ell$-Lipschitz on both trajectories
+and its discrepancy on the exact trajectory is at most $\epsilon_\ell$,
+including all heads, output projection and normalization. For instance,
+before subsequent normalization, concatenated head errors $e_h$ followed
+by a projection $W$ contribute at most $\|W\|_2(\sum_h e_h^2)^{1/2}$.
+Adding and subtracting the approximate layer on the exact input gives
+$E_\ell\le L_\ell E_{\ell-1}+\epsilon_\ell$. From equal inputs,
+\[
+ E_L\le\sum_{\ell=1}^L\epsilon_\ell\prod_{j=\ell+1}^L L_j .
+\]
+For a logit map of Lipschitz constant $A$ into the maximum norm,
+a top-two gap greater than $2AE_L$ preserves the winner. No such
+constants are assumed for the checkpoints below. Over generation,
+a stepwise coupling bounds path TV by the sum of conditional TVs
+averaged on exact prefixes, capped at one. A single final-row bound
+cannot control all those prefixes.

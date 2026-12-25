@@ -1,0 +1,4 @@
+set,regime,family,winner_cells,significant,genuine,below_kv
+long,amplified,second_any,50,50,46,28
+long,amplified,second_free_any,30,27,27,25
+long,normalized,second_any,30,30,9,3

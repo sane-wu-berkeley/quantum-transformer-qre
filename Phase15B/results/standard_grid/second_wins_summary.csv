@@ -1,0 +1,4 @@
+set,regime,family,winner_cells,significant,below_kv
+anchor,amplified,second_any,66,65,18
+anchor,normalized,second_any,1,0,1
+long,amplified,second_any,103,100,45

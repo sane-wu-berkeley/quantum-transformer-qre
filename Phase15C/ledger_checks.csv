@@ -1,0 +1,40 @@
+item,source,quoted,recomputed,agrees,note
+amplification schedule length,v3 Sec. 6,17,17,True,acosh(4/eps)/atanh(a*) = 16.366
+"S_N, N=256",v3 Table 7,8188,8188.0,True,
+"C_N, N=256",v3 Table 7,284580,284580.0,True,
+"A_N, N=256",v3 Table 7,66750,66750,True,
+"435 C_N / A_N, N=256",v3 Table 7,1855,1855,True,
+"S_N, N=512",v3 Table 7,12860,12860.0,True,
+"C_N, N=512",v3 Table 7,443428,443428.0,True,
+"A_N, N=512",v3 Table 7,133566,133566,True,
+"435 C_N / A_N, N=512",v3 Table 7,1444,1444,True,
+"S_N, N=1024",v3 Table 7,21468,21468.0,True,
+"C_N, N=1024",v3 Table 7,736100,736100.0,True,
+"A_N, N=1024",v3 Table 7,267198,267198,True,
+"435 C_N / A_N, N=1024",v3 Table 7,1198,1198,True,
+A_N decomposition,v3 Sec. 6,267198,267198,True,
+loader price threshold w_CCX/w_op at K=435,v3 Sec. 6,0.000835,0.0008344630836327523,True,"quoted as 8.35e-4; recomputed max over N is below it, so the stated sufficient condition holds"
+one signal lower bound 16N-56 (N=1024),v3 Sec. 6,16328,16328.0,True,
+direct tree state prep rotations (N=1024),v3 Sec. 6,1023,1023,True,
+"half-angle rounding error bound, 26 bits, N=1024",v3 Sec. 6,,4.681337853654911e-07,True,pi log2(N)/2^26 = 4.7e-7; derivation sums one worst-case error per tree level
+"projected ms, m=23918",v3 Table 8,67.41,67.41,True,
+"projected ms, m=65039",v3 Table 8,183.28,183.28,True,
+"projected ms, m=265752",v3 Table 8,748.91,748.91,True,
+"projected ms, m=2391765",v3 Table 8,6740.0,6740.0,True,
+largest budget within 183.30 ms,v3 Sec. 7,65039,65039,True,
+vectors reconstructed,v3 Sec. 7,1409,1409,True,
+readout budget m at delta=0.1,v3 App. D,23918,23918,True,
+readout budget m at delta=0.03,v3 App. D,265752,265752,True,
+readout budget m at delta=0.01,v3 App. D,2391765,2391765,True,
+"Table 8 interval plausibility, 54/100",v3 Table 8,"(44, 63)","(44, 63)",True,Wilson interval for comparison only; the paper resamples prompts within weight sets
+"Table 8 interval plausibility, 76/100",v3 Table 8,"(67, 84)","(67, 83)",True,Wilson interval for comparison only; the paper resamples prompts within weight sets
+"Table 8 interval plausibility, 87/100",v3 Table 8,"(80, 93)","(79, 92)",True,Wilson interval for comparison only; the paper resamples prompts within weight sets
+"Table 8 interval plausibility, 98/100",v3 Table 8,"(95, 100)","(93, 99)",True,Wilson interval for comparison only; the paper resamples prompts within weight sets
+"log10 eps_block, Scenario 2, eps=1e-2",README / Eq. C.33,-37.475434737037425,-37.47543473703743,True,
+data precision bits,README,125,125,True,
+l_inf tomography copies (10% relative),README,18368750,18368750,True,
+readout multiplier T_readout/T_state,README,18000000.0,18368750.0,True,
+Prop. 1 TV-to-uniform bound at N=2048,README,0.04,0.04,True,
+re-associated classical attention cost O(HNd + d^2) vs O(Nd^2) at Scenario 2,README,,0.01611328125,True,ratio of re-associated to quoted classical cost
+estimator benchmark_data.json reproduced byte-for-value,results/,True,True,True,
+estimator unit tests,src/test_*.py,35 passed,35 passed,True,

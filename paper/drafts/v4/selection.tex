@@ -1,0 +1,114 @@
+
+\newpage
+\section{When does a running mean suffice?}\label{sec:select}
+Two keys with scores 0.002 and 0.001 receive almost the same weight. The absolute difference between scores
+determines the weight ratio. We first bound that difference.
+ 
+Let $S\in\mathbb R^{N\times d}$ have unit Euclidean rows $s_i$.
+Fix a query $j$ and a nonempty visible set $I$ of size $m$. With
+$\alpha_s=\|S\|_F=\sqrt N$ and
+$\alpha_w\ge\max(\norm{W_q},\norm{W_k})>0$, define
+\[
+ z_i=\frac{(s_jW_q)(s_iW_k)^\top}{\alpha_s^2\alpha_w^2},
+ \quad p_i=\frac{e^{z_i}}{\sum_{k\in I}e^{z_k}},
+ \quad v_i=s_iW_v,\qquad i\in I.
+\]
+Here matrix $2$-norms are spectral norms. We adopt the score
+denominator in Appendix B of \cite{guo} and explicitly choose global
+Frobenius loading. A causal mask restricts $I$ before normalization.
+Additional finite score biases would enter the range bound below.
+
+\paragraph{Proposition 1.}
+For uniform weights $u_i=1/m$, head output $\mu=\sum_{i\in I}p_iv_i$
+and mean $\bar v=m^{-1}\sum_{i\in I}v_i$,
+\[
+  \TV(p,u)\le \tanh\!\left(\frac{1}{2N}\right),
+  \qquad \norm{\mu-\bar v}\le\frac{\norm{W_v}}{N}.
+\]
+
+\paragraph{Proof.}
+Cauchy--Schwarz gives $|z_i|\le1/N$. Let $R$ denote the difference
+between the largest and smallest visible scores. For any subset $A$
+of uniform mass $a$, the largest possible softmax mass at range $R$
+places every score in $A$ at the upper endpoint and all others at
+the lower endpoint. Consequently
+\[
+ p(A)-u(A)\le \frac{ae^R}{1-a+ae^R}-a
+ \le \frac{e^{R/2}-1}{e^{R/2}+1}.
+\]
+The second inequality follows by maximizing over $a\in[0,1]$, with
+maximizer $1/(1+e^{R/2})$. Taking the largest difference over subsets
+gives $\TV(p,u)\le\tanh(R/4)$. Since $R\le2/N$ and
+$\norm{v_i}\le\norm{W_v}$, the triangle inequality bounds the vector
+error by $2\norm{W_v}\tanh(1/(2N))\le\norm{W_v}/N$.
+\hfill$\square$
+
+\paragraph{What the bound buys.}
+At $N=256$ the weight error is below $0.002$. For a growing visible
+prefix a decoder can maintain its mean by adding
+$(v_m-\bar v_{m-1})/m$ to the previous mean. After initialization this
+costs one vector update per token, independent of the prefix length.
+The guarantee depends on the global loading length $N$, even when
+$m<N$. A changing arbitrary mask need not admit this update.
+
+\paragraph{Why prediction requires a separate test.}
+Suppose two centered residuals are $\delta h$ and $-\delta h$ for
+a centered unit vector $h$. Their distance is $2\delta$, yet unit
+normalization sends them to opposite vectors for every $\delta>0$.
+Thus a uniform stability argument for ideal normalization needs a
+lower bound on the residual norm. In practical networks the stabilizing
+constant, affine parameters and downstream maps also matter.
+
+\newpage
+\subsection{What the models learned}
+We trained 216 single-head networks. The grid crossed widths 64, 128
+and 256 with depths 1, 2, 4, 8, 16 and 32. Each task and score rule
+used the same three seeds. At each layer, the global rule set
+$\alpha_w$ to the largest Frobenius norm of the three projection
+matrices. We used the whole sequence length $N$ in every row.
+The comparison rule used the usual divisor $\sqrt{d}$.
+Both models added the attention output to the input, centered each
+row, and normalized it to unit length. They repeated the residual
+and normalization steps around a two-layer GELU network of inner
+width $2d$.
+
+Recall episodes contained 64 distinct keys and 16 balanced value
+classes. The input at a value position already included its key.
+The first layer started with aligned projections so that the correct
+key scored highest. This setup lets us study selection without first
+having to learn which key belongs to each value. For counting,
+the marked fraction took one of eight equally likely values
+$(2c+1)/16$, $c=0,\ldots,7$.
+
+Each run used 1,536 AdamW updates with batches of 32. The first
+768 steps used length 64, the next 640 used 128 and the final
+128 used 256. All runs entered the analysis. Each task used 2,048
+held-out episodes of length 256. Scores below average over the
+18 architectures and three seeds. Models shared test episodes.
+
+\begin{center}
+\captionof{table}{Test accuracy by training and evaluation
+rule. The last two rows switch the rule after training.}\label{tab:train}\par\smallskip
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}llrr@{}}
+\toprule
+Training & Evaluation & Recall & Counting\\
+\midrule
+Standard & Standard & 99.87\% & 93.18\%\\
+Global & Global & 6.03\% & 95.82\%\\
+Standard & Global & 6.38\% & 25.68\%\\
+Global & Standard & 6.07\% & 24.84\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+The three-seed means for recall ranged from 5.79\% to 6.32\% under
+global scaling and from 97.71\% to 100\% under standard scaling.
+Chance was 6.25\%. The globally scaled models counted perfectly at
+17 of 18 settings. Both rules struggled on counting in the largest
+network. This makes the small difference in average counting accuracy
+hard to interpret. The recall gap held across the grid.
+
+The last row is especially informative. Restoring the usual score
+scale after training did little for recall. The trained weights
+also matter. These finite training runs leave open whether a different
+initialization, training budget or downstream gain could recover the signal.

@@ -1,0 +1,167 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[font=small,labelfont=bf,skip=4pt,hypcap=false]{caption}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\loss}{\Delta\mathrm{NLL}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{1.4em}
+\raggedbottom
+\begin{document}
+\noindent{\small Manuscript v4 for coauthor review \hfill 25 December 2026}
+\begin{center}
+{\LARGE\bfseries When does quantum attention lose\\[3pt] to classical approximation?}\\[9pt]
+{\large Phillip Kerger \quad Zitian Ni \quad Sane Wu}\\[3pt]
+University of California, Berkeley
+\end{center}
+\input{abstract}
+
+\section{Introduction}
+Proposals to run transformer attention on a quantum computer must load
+keys and values into a circuit, compute a softmax inside it and return
+something a classical decoder can use. Each step has a classical
+counterpart. This paper asks a single question about that comparison:
+\emph{under what mathematical and computational conditions does quantum
+attention lose its potential advantage to classical approximation?}
+
+We study the quantum transformer of Guo et al.~\cite{guo} as a concrete
+case. In that design the scales used to load matrices into a circuit can
+also divide the attention scores. With one permissible choice, every score
+in a row has magnitude at most $1/n$, and the largest attention weight at
+length 256 is at most $e^{2/256}\simeq1.00784$ times the smallest. The
+choice makes the circuit cheaper. It also changes the model. Our three
+findings follow that change through to its consequences.
+
+\paragraph{1. Score normalization makes the head classically approximable.}
+With scores of size $1/n$, a running mean reproduces every head to error
+$O(1/n)$ (Proposition~1), and a few low-order moments of the values
+reproduce it even when a later operation amplifies the residual
+(Lemma~1, Theorems~1 and~2). In matched training, the normalized rule
+kept counting and lost key--value retrieval. Frozen pretrained models lost
+most of their predictive accuracy when normalized, while a linear
+approximation copied the normalized models almost exactly
+(Sections~\ref{sec:select}--\ref{sec:frozen}).
+
+\paragraph{2. Recovering the small signal costs memory and precision.}
+If a later layer amplifies the weak selection signal by $n^2$, a linear
+summary can leave a constant error and a quadratic summary reduces it to
+order $1/n$ (Theorem~1). The number of real coordinates needed for a
+continuous summary follows the same polynomial ladder (Theorem~2), and a
+bit version with an unknown suffix holds with very large constants
+(Proposition~3). On real heads, at matched bit budgets that charge every
+stored number and quantization parameter, second-order moments beat both first-order moments and classical caches only for the amplified target with stored keys, in a band of budgets below the size of an FP16 KV cache (Section~\ref{sec:equal}). At native scale they lose to the best classical cache at every budget.
+
+\paragraph{3. Quantum resources depend on the implementation, and the
+barriers sit in loading and readout.}
+Under the normalization that makes encoding cheap, the ideal query
+problem leaves no room for a speedup: both classical and quantum query
+counts are constant on every measured head. At native scale the room is
+maximal, but an explicit loader costs about twice a classical scan per
+prepared state. With free coherent memory, a crossover needs at least
+$2^{28}$ tokens under assumptions far beyond current projections, and
+$2^{45}$ or more with a realistic cost per query (Section~\ref{sec:resources}).
+
+These findings concern specific score rules, encodings and access models.
+They do not show that every quantum attention algorithm is classically
+simulable, and they do not prove a quantum impossibility. Section~\ref{sec:limits}
+lists the evidence that cuts against our reading.
+
+\paragraph{What is new and what is not.}
+Table~\ref{tab:contrib} separates our contributions from results we use.
+
+\begin{center}
+\captionof{table}{Contributions and their sources.}\label{tab:contrib}
+\small
+\begin{tabular}{p{.47\linewidth}p{.45\linewidth}}
+\toprule
+Ours & Established results we rely on\\
+\midrule
+Proposition~1: TV of the normalized row from uniform, and the running-mean
+consequence for the global Frobenius encoding of~\cite{guo}. &
+The encoding and score denominator of Guo et al.~\cite{guo}. Influence decay
+with length~\cite{hahn}.\\
+Theorem~1: tight rate $\Theta(g_nn^{-(d+1)})$ for fixed moment summaries
+of an amplified centered head. &
+Taylor attention constructions~\cite{linear,vitality,shift,expand};
+finite differences.\\
+Theorem~2: coordinate threshold $p(D_d-1)$ for continuous summaries. &
+Borsuk--Ulam collisions for attention states~\cite{he}; flat-limit kernel
+spectra~\cite{flat}; nonlinear widths~\cite{widths,stable}.\\
+Proposition~3: bit count with an unknown suffix and the mean
+decomposition identity. &
+Metric entropy of a box~\cite{kt}; Yao's principle~\cite{yao}.\\
+Equal-memory comparison on three model families (Section~\ref{sec:equal}). &
+KV quantization and window baselines~\cite{kivi,streaming}.\\
+Loader floor, query-room measurement and crossover sensitivity
+(Section~\ref{sec:resources}). &
+Query bounds via maximum finding and amplitude
+amplification~\cite{duerr,boyer,amplify}; QROM~\cite{babbush,low}.\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{Setting and three output contracts}\label{sec:contracts}
+\paragraph{Selection.}
+We train two networks on the same examples from the same initialization.
+One uses the global normalization defined below. The other divides dot
+products by the square root of the head width. We compare test accuracy
+after training. Replacing the score rule in a frozen network answers a
+different question, so we report those results separately.
+
+\paragraph{Simulation.}
+We freeze a model and replace only its attention calculation. We call the
+original checkpoint's calculation \emph{native attention}. For
+distributions $P,Q$ on the same vocabulary, total variation
+$\TV(P,Q)=\tfrac12\sum_x|P(x)-Q(x)|$ measures how much probability mass
+must move to turn one into the other. We report changes in negative log
+likelihood (NLL) in nats per target. Let $P$ be the native next-token
+distribution, $Q$ the exact distribution after changing the scores, and
+$R$ a classical approximation to that changed model. For any prompt,
+\[
+ \big|\TV(P,R)-\TV(P,Q)\big|\le \TV(Q,R).
+\]
+A good approximation to a changed model can reproduce its mistakes as
+faithfully as its successes.
+
+\paragraph{Three output contracts.}
+A quantum and a classical procedure are comparable only if they return the
+same thing. We distinguish three outputs and compare each with its own
+classical baseline.
+\begin{enumerate}
+\setlength{\itemsep}{1pt}
+\item \emph{A quantum probability state} $\sum_i\sqrt{p_i}\,|i\rangle$, for a
+consumer that stays quantum. Baseline: compute $p$ classically and prepare
+the state directly.
+\item \emph{A classical attention vector} $\sum_ip_iv_i$ to stated accuracy.
+Baselines: an exact scan, classical sampling with the same number of draws,
+and the moment caches of Section~\ref{sec:equal}.
+\item \emph{An end-to-end prediction}, a next token that should match the
+original model. Baseline: the classical decoder at the same agreement
+target, measured in wall-clock time.
+\end{enumerate}
+Both sides receive the same classical queries, keys and values.
+Section~\ref{sec:resources} also reports what changes under free coherent
+memory.
+
+\paragraph{Scope of the theory.}
+We analyze a single centered head. In Theorems~1--2 and Proposition~3 the
+decoder knows the keys and can read them again when a query arrives
+(\emph{free keys}). The equal-memory experiments also cover the case in
+which keys must be stored.
+\input{related}
+\input{selection}
+\input{theory}
+\input{prop3}
+\input{equal}
+\input{experiments}
+\input{readout}
+\input{discussion}
+\input{references}
+\appendix
+\input{appendices}
+\input{app_bits}
+\input{app_equal}
+\end{document}

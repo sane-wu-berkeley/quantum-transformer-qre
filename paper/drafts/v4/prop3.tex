@@ -1,0 +1,103 @@
+\clearpage
+\subsection{A bit count when new tokens follow the summary}
+\label{sec:bits}
+Theorem~2 counts real coordinates after the final token. Two changes make
+the question closer to a cache. The summary is written in bits, and $H$
+further tokens may arrive after it is written. This subsection restates
+a result from our Phase~14 notes as a supporting proposition. An
+independent referee check (Phase~15A) found it correct and its novelty
+modest. We give the full model in the statement, an explicit length
+threshold and the size of its constants, because the constants decide
+what the result means for real heads.
+
+\paragraph{Model.}
+Fix widths $h,p$. Keys $k_i$ and the query $q$ lie in the unit ball of
+$\mathbb R^h$, values $v_i$ in the unit ball of $\mathbb R^p$, and
+$z_i=q^\top k_i/n$ for the final length $n$. With known gain $g>0$, the
+target is $F(q)=g(\mu-\bar v)$ with $\mu,\bar v$ as in Lemma~1, taken over
+all $n$ positions. An encoder sees the first $N=n-H$ pairs and a random
+tape and writes a message whose length $B$ is fixed in advance by the
+public parameters $(n,H,h,p,g,\delta)$. A decoder sees the message, all
+$n$ keys (\emph{free keys}), the last $H$ values, the query and the tape.
+Inputs are chosen before the coins (an oblivious adversary). Computation
+is free. The protocol succeeds if, for every fixed input, the Euclidean
+error is at most $\delta$ with probability at least $\alpha$. Write
+$a_j=\binom{h+j-1}{j}$, $M=\sum_{j=1}^L a_j$, $R=g/\delta$ and
+$\ell(x)=\log_2\max(1,x)$.
+
+\paragraph{Proposition 3 (single cut, free keys).}
+Fix $h,p$, an integer $L\ge1$ and $0<\alpha\le1$. There are constants
+$C_1(h,p,L,\alpha)$ and $C_2(h,p,L)$ such that, for all
+$n\ge n_0=\max\{6,\,4(M+1)\}$, all $0\le H\le n/2$ and all $g,\delta>0$
+with $R\le n^L$, the minimum message length satisfies
+\[
+ W(R)-C_1\le B^*\le W(R)+C_2,\qquad
+ W(R)=p\sum_{j=1}^{L}a_j\,\ell\!\left(\frac{R}{n^j}\right)
+      +p\,\ell\!\left(\frac{RH}{n^2}\right).
+\]
+The upper bound is attained by a deterministic code that succeeds for all
+queries simultaneously, with $C_2=p(M+1)(\log_2(64M\sqrt p)+1)$. The lower
+bound holds against randomized and discontinuous encoders that succeed
+only per input.
+
+\paragraph{Where the proof comes from.}
+The upper bound quantizes the centered prefix moments
+$C_\beta=N^{-1}\sum_{i\le N}k_i^\beta(v_i-u)$ and the prefix mean $u$, each
+coordinate with a step matched to its weight $n^{-|\beta|}$ or $H/n^2$.
+The weights follow from one identity. With $a=N/n$, $b=H/n$ and suffix
+averages marked by $D_\beta$, $w$ and $B_\beta$,
+\[
+ T_\beta=aC_\beta+bD_\beta+ab(A_\beta-B_\beta)(u-w),
+\]
+where $T_\beta$ is the full centered moment. The prefix mean drops out of a
+centered head at $H=0$ and returns with weight of order $gH/n^2$ once a
+suffix arrives. This identity is the problem-specific content. The rest is
+standard. The lower bound builds a cube of independently variable moments
+from a unisolvent grid, fixes interpolating queries in advance, packs the
+cube as in the metric entropy of a box~\cite{kt} and removes randomness
+with Yao's averaging principle~\cite{yao}. Appendix~\ref{app:bits} gives
+the proof with explicit constants.
+
+\paragraph{What the constants mean.}
+The threshold $n_0$ ensures that every grid point receives at least a
+$1/(2(M+1))$ share of the prefix. At $h=p=64$ and $L=3$, needed for
+squared gain at fixed tolerance, $M=47{,}904$ and $n_0=191{,}620$. The
+lower bound is therefore proved only for contexts longer than about
+$1.9\times10^5$ tokens at this width. The upper constant is also large.
+Table~\ref{tab:bits} compares $W(R)$ with the bits actually used by the
+explicit code at $g=n^2$ and $\delta=0.05$.
+
+\begin{center}
+\captionof{table}{Bits for one centered head at $g=n^2$, $\delta=0.05$,
+$L=3$, $H=n/2$. ``Degree one and mean'' keeps only the terms of $W(R)$
+that grow with $n$. ``Code'' is the explicit upper-bound code.}
+\label{tab:bits}\small
+\begin{tabular}{rrrrr}
+\toprule
+$h=p$ & $n$ & Degree one and mean & $W(R)$ & Code\\
+\midrule
+1 & 1,024 & 28 & 32 & 57\\
+1 & 1,048,576 & 48 & 52 & 75\\
+64 & 1,024 & 59,515 & 634,850 & 59,666,816\\
+64 & 4,096 & 67,835 & 643,170 & 53,817,856\\
+64 & 1,048,576 & 101,115 & 676,450 & 30,422,016\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+At width 64 the explicit code exceeds the terms that grow with $n$ by a
+factor of 300 to 1,000. The second-degree term of $W(R)$ is bounded in $n$
+but large, about 575,000 bits, because $\ell(R/n^2)=\log_2 20$ for each of
+133,120 coordinates. The asymptotic shape of the bound is therefore a
+statement about very long contexts. It says little about the memory a
+real head of width 64 needs at a few thousand tokens.
+
+\paragraph{Scope.}
+For ordinary attention scale, $g=O(1)$ in this normalization, every term of
+$W(R)$ is bounded and the proposition gives $O(1)$ bits. It concerns a
+single cut with known $n$ and $H$. It is not a streaming lower bound and
+not a KV-cache bound, because the decoder reads every key for free. When
+keys must be stored, different bounds apply~\cite{harisonak}. The
+restriction $H\le n/2$ can be lifted to $H\le n-2(M+1)$ with weights
+$(N/n)n^{-j}$ for $C_\beta$ and $NH/n^3$ for $u$. Section~\ref{sec:equal}
+measures what free keys are worth on real heads.

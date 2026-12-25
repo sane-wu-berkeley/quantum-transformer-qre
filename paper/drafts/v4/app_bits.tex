@@ -1,0 +1,96 @@
+\clearpage
+\section{Proof of Proposition 3}\label{app:bits}
+We use the notation of Section~\ref{sec:bits}. Write $u,w$ for the prefix
+and suffix value means, $A_\beta,B_\beta$ for the prefix and suffix
+averages of $k^\beta$, $C_\beta$ and $D_\beta$ for the averages of
+$k^\beta(v-u)$ over the prefix and $k^\beta(v-w)$ over the suffix,
+$T_\beta=n^{-1}\sum_i k_i^\beta(v_i-\bar v)$ and $Z=n^{-1}\sum_ie^{z_i}$.
+
+\paragraph{Lemma A (expansion).}
+Since $(q^\top k)^j=\sum_{|\beta|=j}(j!/\beta!)q^\beta k^\beta$ and $T_0=0$,
+\[
+ \frac{ZF}{g}=\sum_{1\le|\beta|\le L}\frac{q^\beta T_\beta}{\beta!\,n^{|\beta|}}+r(q),
+ \qquad \|r(q)\|\le\frac{2e^{1/n}}{(L+1)!\,n^{L+1}},
+\]
+using $|e^z-P_L(z)|\le e^{|z|}|z|^{L+1}/(L+1)!$ and $\|v_i-\bar v\|\le2$.
+
+\paragraph{Lemma B (mean decomposition).}
+Writing $v-\bar v=(v-u)+b(u-w)$ on the prefix and $(v-w)-a(u-w)$ on the
+suffix gives $T_\beta=aC_\beta+bD_\beta+ab(A_\beta-B_\beta)(u-w)$. The
+decoder knows $A_\beta,B_\beta,D_\beta,w$ and $Z$. It lacks $u$ and the
+$C_\beta$.
+
+\paragraph{Upper bound.}
+Quantize each coordinate of $C_\beta$ (weight $\omega=n^{-|\beta|}$) and of
+$u$ (weight $\omega=H/n^2$) on $[-2,2]$ with $2^t$ midpoints,
+$t=\max\{0,\lceil\log_2(64M\sqrt p\,R\omega)\rceil\}$. All coordinates lie
+in $[-2,2]$ because $|k^\beta|\le1$. Each quantized vector then has
+$\omega\|\Delta\|\le1/(32MR)$. Lemma~B, $|A_\beta-B_\beta|\le2$ and
+$bn^{-|\beta|}\le H/n^2$ bound each term's error. Summing over at most $M$
+multi-indices with $|q^\beta|/\beta!\le1$ and multiplying by
+$g/Z\le ge^{1/n}$, quantization costs at most $3e^{1/n}\delta/32$. Since
+$R\le n^L$, the remainder costs at most $2e^{2/n}\delta/((L+1)!\,n)$. The
+total is below $\delta$ for $n\ge2$, deterministically and for every query.
+Each of the $p(M+1)$ scalars uses at most $\ell(R\omega)+\log_2(64M\sqrt p)+1$
+bits, which gives $B^*\le W(R)+C_2$.
+
+\paragraph{Lower bound, step 1: a cube of free moments.}
+Let $X_L=\{x/L:x\in\mathbb Z_{\ge0}^h,\ |x|_1\le L\}$, a set of $M+1$
+points in the unit ball that is unisolvent for polynomials of degree at
+most $L$. Split the prefix over these points as evenly as possible. For
+$N\ge2(M+1)$, which $n\ge n_0$ and $H\le n/2$ guarantee, each group
+fraction lies in $[1/(2(M+1)),\,2/(M+1)]$. Give group $x$ one value
+$y_x\in\mathbb R^p$. The map from $(y_x)$ to $(u,C_\beta)$ is a
+Vandermonde-type map times the diagonal of fractions, followed by the
+triangular change $C_\beta=\text{raw}_\beta-A_\beta u$. The fractions range
+over a compact set of positive vectors, so the inverse has norm at most
+$\kappa(h,p,L)$. Hence a cube $Q=[-c_0,c_0]^{p(M+1)}$ of parameters
+$\theta=(u,C)$ is attainable with $\|y_x\|\le1$, $c_0=1/(\kappa\sqrt{p(M+1)})$.
+
+\paragraph{Step 2: tests fixed in advance.}
+Choose $S$ distinct labels $t\in[-1,1]$ with minimum spacing $\sigma$; label
+$t$ sets every suffix pair to $(te_1,0)$. Choose $J$ queries in the unit
+ball such that every $M$ of them make the matrix $(q^\beta)_{1\le|\beta|\le L}$
+invertible, with inverse norms at most $\Gamma$. Such queries exist because
+each $M$-subset determinant is a nonzero polynomial in the query
+coordinates. Take $S=\lceil4/\alpha\rceil$ and $J=\lceil(4/\alpha+2)M\rceil$.
+Then every set of at least $\alpha SJ/2$ tests contains two labels with at
+least $M$ queries each. For $H=0$ one label suffices.
+
+\paragraph{Step 3: rigidity.}
+Fix all tapes. If $\theta,\theta'\in Q$ give the same message and both
+succeed on $M$ queries under each of two labels $t\ne t'$, then
+$|F_\theta-F_{\theta'}|\le2\delta$ on those tests. Subtracting Lemma~A and
+interpolating on the $M$ queries gives
+$\|\Delta T_\beta(t)\|\le3\Gamma\sqrt M\,\beta!\,n^{|\beta|}/R$. For
+$\beta=e_1$ the two labels give
+$\Delta T_{e_1}(t)-\Delta T_{e_1}(t')=ab(t'-t)\Delta u$, and with $a\ge1/2$,
+\[
+ \frac{H}{n^2}\|\Delta u\|\le\frac{K_0}{R},\qquad
+ n^{-|\beta|}\|\Delta C_\beta\|\le\frac{K_0}{R},
+\]
+where $K_0$ depends only on $\Gamma,\sigma,L$ and $M$.
+
+\paragraph{Step 4: packing and Yao's principle.}
+In $Q$ take the product grid $G$ with spacing $2K_0/(R\omega_i)$ in
+coordinate $i$, keeping one point when the spacing exceeds $2c_0$. Then
+$\log_2|G|\ge W(R)-p(M+1)\log_2^+(K_0/c_0)$, and by Step~3 two grid points
+cannot share both a message and two useful labels. Let $\theta$ be uniform
+on $G$ and the test uniform on the $SJ$ tests. Each fixed input succeeds
+with probability at least $\alpha$ over the coins, so by averaging (Yao's
+principle~\cite{yao}) some fixed tape succeeds on at least an $\alpha$
+fraction of pairs. This step is valid because inputs do not depend on the
+coins. By Markov's inequality at least an $\alpha/2$ fraction of grid points
+succeed on at least $\alpha SJ/2$ tests, and on these points the map
+$\theta\mapsto(\text{message},\text{success set})$ is injective. Hence
+$2^B2^{SJ}\ge(\alpha/2)|G|$ and
+$B\ge W(R)-C_1$ with $C_1=p(M+1)\log_2^+(K_0/c_0)+SJ+\log_2(2/\alpha)$.
+\hfill$\square$
+
+\paragraph{Remarks.}
+The loss $SJ\approx16M/\alpha^2$ can be reduced to about $2M\log_2(4/\alpha)$
+by counting certificates of two labels and $M$ queries each instead of
+success sets. Under $R\le n^L$ the $j=L$ term of $W(R)$ is identically
+zero. We keep it only so that the formula reads the same for every $L$. The constants $\kappa$ and $\Gamma$ are not estimated, so
+$C_1$ is not numerically explicit. The Phase~15A report recommends an
+independent check of this lower bound by a coauthor before submission.
