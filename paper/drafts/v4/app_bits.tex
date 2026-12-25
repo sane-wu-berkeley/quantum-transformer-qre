@@ -1,6 +1,5 @@
-\clearpage
 \section{Proof of Proposition 3}\label{app:bits}
-We use the notation of Section~\ref{sec:bits}. Write $u,w$ for the prefix
+Set $a=N/n$ and $b=H/n$ as in Section~\ref{sec:bits}. Write $u,w$ for the prefix
 and suffix value means, $A_\beta,B_\beta$ for the prefix and suffix
 averages of $k^\beta$, $C_\beta$ and $D_\beta$ for the averages of
 $k^\beta(v-u)$ over the prefix and $k^\beta(v-w)$ over the suffix,
@@ -16,21 +15,21 @@ using $|e^z-P_L(z)|\le e^{|z|}|z|^{L+1}/(L+1)!$ and $\|v_i-\bar v\|\le2$.
 
 \paragraph{Lemma B (mean decomposition).}
 Writing $v-\bar v=(v-u)+b(u-w)$ on the prefix and $(v-w)-a(u-w)$ on the
-suffix gives $T_\beta=aC_\beta+bD_\beta+ab(A_\beta-B_\beta)(u-w)$. The
-decoder knows $A_\beta,B_\beta,D_\beta,w$ and $Z$. It lacks $u$ and the
+suffix gives $T_\beta=aC_\beta+bD_\beta+ab(A_\beta-B_\beta)(u-w)$. When $H=0$ set the suffix statistics to zero.
+The decoder knows $A_\beta,B_\beta,D_\beta,w$ and $Z$. It lacks $u$ and the
 $C_\beta$.
 
 \paragraph{Upper bound.}
 Quantize each coordinate of $C_\beta$ (weight $\omega=n^{-|\beta|}$) and of
-$u$ (weight $\omega=H/n^2$) on $[-2,2]$ with $2^t$ midpoints,
-$t=\max\{0,\lceil\log_2(64M\sqrt p\,R\omega)\rceil\}$. All coordinates lie
+$u$ (weight $\omega=H/n^2$) on $[-2,2]$ with $2^t$ midpoints. For positive weight choose
+$t=\max\{0,\lceil\log_2(64M\sqrt p\,R\omega)\rceil\}$. At weight zero return zero without sending bits. All coordinates lie
 in $[-2,2]$ because $|k^\beta|\le1$. Each quantized vector then has
 $\omega\|\Delta\|\le1/(32MR)$. Lemma~B, $|A_\beta-B_\beta|\le2$ and
 $bn^{-|\beta|}\le H/n^2$ bound each term's error. Summing over at most $M$
 multi-indices with $|q^\beta|/\beta!\le1$ and multiplying by
 $g/Z\le ge^{1/n}$, quantization costs at most $3e^{1/n}\delta/32$. Since
 $R\le n^L$, the remainder costs at most $2e^{2/n}\delta/((L+1)!\,n)$. The
-total is below $\delta$ for $n\ge2$, deterministically and for every query.
+total is below $\delta$ for $n\ge n_0$, deterministically and for every query.
 Each of the $p(M+1)$ scalars uses at most $\ell(R\omega)+\log_2(64M\sqrt p)+1$
 bits, which gives $B^*\le W(R)+C_2$.
 
@@ -54,43 +53,45 @@ ball such that every $M$ of them make the matrix $(q^\beta)_{1\le|\beta|\le L}$
 invertible, with inverse norms at most $\Gamma$. Such queries exist because
 each $M$-subset determinant is a nonzero polynomial in the query
 coordinates. Take $S=\lceil4/\alpha\rceil$ and $J=\lceil(4/\alpha+2)M\rceil$.
-Then every set of at least $\alpha SJ/2$ tests contains two labels with at
+If at most one label had $M$ successful queries, there would be at most
+$J+(S-1)(M-1)<\alpha SJ/2$ successes. Thus every set of at least $\alpha SJ/2$ tests contains two labels with at
 least $M$ queries each. For $H=0$ one label suffices.
 
 \paragraph{Step 3: rigidity.}
-Fix all tapes. If $\theta,\theta'\in Q$ give the same message and both
-succeed on $M$ queries under each of two labels $t\ne t'$, then
-$|F_\theta-F_{\theta'}|\le2\delta$ on those tests. Subtracting Lemma~A and
-interpolating on the $M$ queries gives
-$\|\Delta T_\beta(t)\|\le3\Gamma\sqrt M\,\beta!\,n^{|\beta|}/R$. For
-$\beta=e_1$ the two labels give
-$\Delta T_{e_1}(t)-\Delta T_{e_1}(t')=ab(t'-t)\Delta u$, and with $a\ge1/2$,
+Fix the tapes. Take two prefixes producing the same message that both
+succeed on the same $M$ probes for each of two distinct suffix labels.
+The keys coincide. The two decoder outputs at any common test therefore
+coincide, so $\|F_\theta-F_{\theta'}\|\le2\delta$. Their denominators
+also agree. Subtracting the expansions in Lemma~A bounds the polynomial
+difference at each such probe by
 \[
- \frac{H}{n^2}\|\Delta u\|\le\frac{K_0}{R},\qquad
- n^{-|\beta|}\|\Delta C_\beta\|\le\frac{K_0}{R},
+ \frac{2e^{1/n}}{R}+\frac{4e^{1/n}}{(L+1)!\,n^{L+1}}\le\frac{3}{R},
 \]
-where $K_0$ depends only on $\Gamma,\sigma,L$ and $M$.
+using $n\ge6$ and $R\le n^L$. Interpolating gives
+$\|\Delta T_\beta(t)\|\le D n^{|\beta|}/R$ with
+$D=3\Gamma\sqrt M\,L!$. For $H>0$,
+$\Delta T_{e_1}(t)-\Delta T_{e_1}(t')=ab(t'-t)\Delta u$.
+Thus $(H/n^2)\|\Delta u\|\le4D/(\sigma R)$. Substitution into Lemma~B
+gives $n^{-|\beta|}\|\Delta C_\beta\|\le K_0/R$ with
+$K_0=2D+8D/\sigma$, which also bounds the weighted mean difference.
+At $H=0$ fix $u=0$ in the packing and use one label to recover $C_\beta$.
 
 \paragraph{Step 4: packing and Yao's principle.}
 In $Q$ take the product grid $G$ with spacing $2K_0/(R\omega_i)$ in
-coordinate $i$, keeping one point when the spacing exceeds $2c_0$. Then
+coordinate $i$ of positive weight, keeping one point when the spacing exceeds $2c_0$ or the weight vanishes. Then
 $\log_2|G|\ge W(R)-p(M+1)\log_2^+(K_0/c_0)$, and by Step~3 two grid points
-cannot share both a message and two useful labels. Let $\theta$ be uniform
+cannot share a message and the common successful probes specified above. Let $\theta$ be uniform
 on $G$ and the test uniform on the $SJ$ tests. Each fixed input succeeds
 with probability at least $\alpha$ over the coins, so by averaging (Yao's
 principle~\cite{yao}) some fixed tape succeeds on at least an $\alpha$
 fraction of pairs. This step is valid because inputs do not depend on the
-coins. By Markov's inequality at least an $\alpha/2$ fraction of grid points
-succeed on at least $\alpha SJ/2$ tests, and on these points the map
+coins. Let $f$ be the fraction of grid points passing at least
+$\alpha SJ/2$ tests. Then $\alpha\le f+(1-f)\alpha/2$, hence
+$f\ge\alpha/(2-\alpha)\ge\alpha/2$. On these points the map
 $\theta\mapsto(\text{message},\text{success set})$ is injective. Hence
 $2^B2^{SJ}\ge(\alpha/2)|G|$ and
 $B\ge W(R)-C_1$ with $C_1=p(M+1)\log_2^+(K_0/c_0)+SJ+\log_2(2/\alpha)$.
 \hfill$\square$
 
-\paragraph{Remarks.}
-The loss $SJ\approx16M/\alpha^2$ can be reduced to about $2M\log_2(4/\alpha)$
-by counting certificates of two labels and $M$ queries each instead of
-success sets. Under $R\le n^L$ the $j=L$ term of $W(R)$ is identically
-zero. We keep it only so that the formula reads the same for every $L$. The constants $\kappa$ and $\Gamma$ are not estimated, so
-$C_1$ is not numerically explicit. The Phase~15A report recommends an
-independent check of this lower bound by a coauthor before submission.
+Here $\log_2^+(x)=\max(0,\log_2 x)$. We have not bounded $\kappa$ and
+$\Gamma$ numerically. The $j=L$ term in $W(R)$ vanishes under $R\le n^L$.

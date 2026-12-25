@@ -46,7 +46,6 @@ sum with 90 decimal digits gave relative discrepancy below
 $10^{-45}$ on all 21 examples. High precision matters here because
 the alternating terms can nearly cancel.
 
-\clearpage
 \section{Proof of the continuous summary bound}\label{app:continuous}
 The upper bound appears in Theorem 2. Put $s=d+1$ and
 $D=\binom{h+s}{s}$. We first choose $D$ points $x_1,\ldots,x_D$
@@ -93,8 +92,7 @@ Here $ne^{1/n}$ bounds the softmax denominator. The decoder
 receives the same summary and query in both cases. It therefore
 incurs at least this error on one of them. Since $r/n\to1/D$,
 this proves the lower bound. \hfill$\square$
-\clearpage
-\small\setlength{\parskip}{1pt}\section{Ideal row queries}\label{app:queries}
+\section{Ideal row queries}\label{app:queries}
 This comparison counts calls to ideal oracles. At fixed score
 range both query costs are constant. The circuit in Table~\ref{tab:loader} pays to implement access. Here the task is to estimate the ordinary weighted sum.
 Let $N\ge1$, $z_i\in[L,U]$, $\|v_i\|_2\le1$, and
@@ -164,7 +162,6 @@ distance for its instance. Thus the classical and quantum lower bounds
 are $N/(3m)$ and $\sqrt{N/m}/6$, respectively.
 Since $M/2\le N/m\le M$, the orders match. \hfill$\square$
 
-\clearpage
 \normalsize
 \section{Experimental details and checks}\label{app:methods}
 \paragraph{Training.}
@@ -177,7 +174,7 @@ groups containing the same key code. The readout uses the last
 row. A full specification of input construction appears in the
 archived protocol.
 
-Tables 2 and 3 use \texttt{boundary\_5090}. The modified recall model
+Tables~\ref{tab:ssgain} and~\ref{tab:lm} use \texttt{boundary\_5090}. The modified recall model
 uses three layers, width 128, four heads and batches of 64 sequences.
 It computes the signed difference using the exponential minus one
 to avoid subtracting two rounded averages. Training used mixed
@@ -200,10 +197,12 @@ comparisons. Book targets differ across tokenizers. Table~\ref{tab:rollout} uses
 on each book resample.
 
 \paragraph{Resource estimates.}
-Table~\ref{tab:k435} uses \texttt{Phase12/validation}. The budget comparison
-and the lookup schedule in Table~\ref{tab:loader} use \texttt{Phase11D}. For
-Table~\ref{tab:readout} the readout study (Z.N.) simulated multinomial
-counts; its logs were not available to the other authors. With true unit row $x$,
+The first three rows of Table~\ref{tab:k435} use the Phase~12 validation
+set. The fourth comes from the Qwen GPU experiment. We use the Phase~11D
+lookup schedule for Table~\ref{tab:loader}.
+
+Z.N. simulated multinomial counts for Table~\ref{tab:readout}.
+The other authors did not have access to the logs. For a unit row $x$,
 the first stage samples $x_i^2$ and sets $a_i=\sqrt{n_i/m}$ from
 count $n_i$. The second stage samples $(x_i\pm a_i)^2/4$. We use
 the positive sign if the plus count exceeds $0.4n_i$. The three
@@ -214,8 +213,6 @@ divided by 128 times the largest squared Frobenius norm of the head
 projections in that layer.
 The readout simulation assumes controlled preparation with a
 consistent phase. Its execution time never enters the projection.
-\newpage
-\clearpage
 \section{A separate score sweep on two frozen models}
 We compare three next-token distributions on the same prefix.
 $P_1$ uses native scores, $P_0$ replaces attention by the visible
@@ -240,11 +237,14 @@ choices. Yet mean loss rose from 4.16 to 13.10 nats for DistilGPT2
 and from 3.49 to 11.23 for GPT-2 Small.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \includegraphics[width=\linewidth]{sweep.pdf}
 \captionof{figure}{Paired article means at fixed score multipliers.
 Dashed lines indicate exploratory tolerances of 0.01 TV from the mean
 and 0.10 nat above native loss. The horizontal scale is linear near
 zero and logarithmic above $10^{-3}$.}\label{fig:sweep}
+\end{minipage}
 \end{center}
 
 In the separate fixed-multiplier sweep, DistilGPT2 first came within
@@ -255,4 +255,3 @@ The largest tested multipliers within 0.01 TV of the mean were
 These thresholds describe a finite grid selected on the same articles.
 They do not exclude intermediate settings or establish a population
 trade-off.
-

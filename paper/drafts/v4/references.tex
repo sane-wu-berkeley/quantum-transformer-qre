@@ -2,9 +2,13 @@
 \section*{Data and reproducibility}
 The \href{https://github.com/PhillipKerger/quantum-transformer-qre/tree/ee49364b1fc17de7203bb9aeb772f0a43b41887d}{GPU experiment archive}
 contains the training protocols, per-seed tables and generation estimates.
-The \href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/77fbf7da331c8fe664978d2479aac95015a4343b}{attention and resource archive}
+The \href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/fa0df1ead0b1e6667f31a0cdea3552238b8ca6f2}{attention and resource archive}
 contains the analytical checks, frozen replay, circuit counts and
 article resampling code. Appendix~\ref{app:methods} maps the studies
-to the relevant directories. Table 8 uses the team's separate
-two-stage readout study. We report its aggregate results here.
+to the relevant directories. The
+\href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/phase15-v4/Phase15B}{revised analysis}
+includes the fixed layout check and a script for Table~\ref{tab:equal}.
+The activation tensors can be regenerated from the listed checkpoints
+and article indices. The raw records for Table~\ref{tab:readout}
+were unavailable at the time of this draft.
 \input{sources}

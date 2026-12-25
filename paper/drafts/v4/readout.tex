@@ -1,4 +1,3 @@
-\newpage
 \section{Matching native predictive quality}\label{sec:native}
 The previous experiments measured how faithfully a cheap computation
 copied a modified model. For a decoder that must preserve the original
@@ -30,6 +29,8 @@ all nine settings. An exploratory joint bootstrap resampled articles
 count unresolved.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Fresh news articles at $N=256$ and $K=435$. Parentheses
 give upper endpoints of marginal 95\% bootstrap intervals. Agreement
 compares greedy tokens with native inference. The Qwen row was run
@@ -45,6 +46,7 @@ SmolLM2-135M & 0.00220 (0.01896) & 0.03000 (0.03380) & 95.31\%\\
 Qwen3-4B-Base & 0.00779 (0.02422) & 0.02677 (0.03088) & 99.22\%\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
 \paragraph{Held-out check.}
@@ -56,17 +58,13 @@ resamples of these article means. Every upper endpoint met its limit
 only 256 tokens. OPT's lower greedy agreement illustrates why a criterion
 on the distribution does not directly specify a token match rate.
 
-\newpage
 \section{What must the implementation return?}\label{sec:resources}
 Consider a width-64 head with classical $q,k_i,v_i$ already available and
 scores $z_i=q^\top k_i/8$. We exclude common projection and prefix work.
-We count logical operations for one row. The baseline depends on the
-required output. All counts in this section are logical counts. None
-is a measured quantum runtime, and only Section~\ref{sec:crossover}
-converts counts to time, under stated rates. A physical estimate would add
-error-correction overhead on top of these counts; our earlier first pass
-used surface-code factories of the kind analysed by Litinski~\cite{litinski},
-but it has not been reconciled across authors, and we do not quote it.
+We count operations for one row and give the unit of each count.
+A fault-tolerant implementation would also require error correction
+and resource-state production~\cite{litinski}. We have no measured
+quantum timings.
 
 \paragraph{One probability state.}
 To prepare $\sum_i\sqrt{p_i}|i\rangle$ directly, compute the shifted weights
@@ -86,11 +84,11 @@ Toffoli count (CCX) given by
 \[
  T(J,b,\lambda)=4\max(0,J/\lambda-2)+2b(\lambda-1)\ge J/4-8.
 \]
-One complete signal therefore costs at least $16N-56$ CCX. Under unit gate
-counting this exceeds the $2N-3$ gates of the direct tree at every tested
-length, by a factor of 270 to 560 for $N$ between $2^8$ and $2^{20}$. This
-comparison excludes the classical angle computation and does not equate
-physical gate prices.
+Summing over the seven tables gives at least $16N-56$ CCX per signal.
+This exceeds the direct tree's $2N-3$ logical gates under unit gate
+counting at the lengths in Table~\ref{tab:loader}. A complete state
+preparation uses multiple signals. Both counts exclude classical
+preprocessing, and the gate types have different implementation costs.
 
 \paragraph{One classical vector.}
 A classical scan computes $\sum_i p_iv_i$ in $A_N=261N-66$ scalar
@@ -105,6 +103,8 @@ Each step uses at least two signals and a control charge of $14b$. The
 loader floor per preparation is $C_N=17(2S_N+14\cdot26)$.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Per-row work under the fixed schedule at width 64. Every
 entry was recomputed independently from the formulas in the text
 (Phase~15C).}\label{tab:loader}
@@ -118,28 +118,33 @@ $N$ & $S_N$ (CCX) & $C_N$ (CCX) & $A_N$ (scalar) & $435 C_N/A_N$\\
 1,024 & 21,468 & 736,100 & 267,198 & 1,198\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 If each draw requires a fresh preparation, the loader alone exhausts the
 scan budget whenever $w_{\rm CCX}/\bar w\ge A_N/(K C_N)$, where $\bar w$ is
 the average scalar price. At $K=435$, a ratio of at least
-$8.35\times10^{-4}$ suffices at all three lengths. As $N$ grows, $C_N/A_N$
-falls only to about 2.08, so even one preparation per row costs more CCX
-than the scan costs scalar operations. Quantum mean
-estimation~\cite{montanaro} would reduce the number of preparations
-roughly from $1/\varepsilon^2$ to $1/\varepsilon$, but it cannot help
-when a single preparation already exceeds the scan.
+$8.35\times10^{-4}$ suffices at all three lengths. The comparison is conditional on this
+lookup schedule and independent preparations. For example, at $N=1024$
+a single preparation requires at least 736,100 CCX, whereas the scan
+uses 267,198 scalar operations. Their ratio of 2.76 compares counts in
+different units. Quantum mean estimation~\cite{montanaro} would require
+a separate analysis of the output dimension, accuracy and oracle calls.
 
-\subsection{How much room is there for a query speedup?}\label{sec:crossover}
-Appendix~\ref{app:queries} proves that, with ideal oracles and scores in
-a public interval of width $R$, the randomized and quantum query
-complexities for a classical vector output are $\Theta(M)$ and
-$\Theta(\sqrt M)$, with $M=\min\{N,e^R\}$. We measured $R$ on every head
-of the three models of Section~\ref{sec:equal}, using the 32 long articles.
+\subsection{What does a score range tell us about queries?}\label{sec:crossover}
+Proposition~2 in Appendix~\ref{app:queries} fixes vector error at $1/8$
+and success probability at $2/3$. With an ideal record oracle and a
+public interval of width $R$, the worst-case query counts scale as
+$\Theta(M)$ and $\Theta(\sqrt M)$ for randomized classical and quantum
+algorithms, where $M=\min\{N,e^R\}$. The measured range of a specific row
+is available only after inspecting its scores. We use it here as a
+diagnostic on the 32 long articles of Section~\ref{sec:equal}.
 
 \begin{center}
-\captionof{table}{Realized score range and query room. ``Share'' is the
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Observed score ranges and the corresponding values of $M$. ``Share'' is the
 fraction of heads with $M=n$ at native scale. The last column is the
-largest $M$ over all heads under the global normalization.}
+largest $M$ under the unit-vector rule $q^\top k_i/n$.}
 \label{tab:range}\small
 \begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
 \toprule
@@ -153,28 +158,39 @@ SmolLM2-135M & 64 & 11.1 & 98.7\% & 1.023\\
 SmolLM2-135M & 1,024 & 17.7 & 98.5\% & 1.002\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
-The two regimes leave opposite room. Under the normalization that makes
-the scores small enough for a cheap encoding, both query complexities are
-constant, so there is no asymptotic query advantage to protect. At the
-scale the networks actually use, almost every head has $M=n$, and an
-ideal quantum algorithm could save a factor of order $\sqrt n$ in queries.
+For the unit-vector rule the public range bound $2/n$ already
+implies constant query complexity on both sides. Most native rows
+have $R\ge\log n$. For an interval that wide, the worst-case bounds
+permit a quadratic query separation. The measured range alone cannot
+establish that a particular row is hard.
 
-That saving must pay for each query. Suppose a coherent oracle that loads
-one record and evaluates its score costs $c$ logical Toffolis, each lasting
-as long as $\tau$ classical scalar operations. Against the cheaper of a
-scan and classical rejection sampling, Table~\ref{tab:cross} lists the
-smallest $N$ at which the ideal-query advantage pays. A schoolbook product
-of two 26-bit numbers uses about $26^2$ Toffolis, so a 64-dimensional dot
-product costs about $4.3\times10^4$. A logical T rate of $10^6$ per second
-against $10^{14}$ classical operations per second gives $\tau=4\times10^8$
-at 4 T per Toffoli.
+\paragraph{Sensitivity to the oracle price.}
+Table~\ref{tab:cross} illustrates the dependence on assumptions about
+coherent access. For $M=N$, the calculation assigns $K$ draws a quantum
+work proxy $K(2\lceil 2\sqrt N\rceil-1)c\tau$, where $c$ counts CCX
+per oracle call and $\tau$ prices a CCX in classical scalar operations.
+It compares this with $\min\{A_N,K(129N+64)\}$, using $N$ proposals
+per draw as a worst-case proxy for rejection sampling with a known
+maximum. The quantum expression assigns each draw the call cap for one
+attempt. It omits retries and maximum finding. The classical proxy
+can overstate the number of proposals if many scores are near the maximum.
+These conventions provide a sensitivity calculation, with no matched
+accuracy guarantee for $K=1$ or $435$.
+
+We set $\tau=4\times10^{14}/f_T$, where $f_T$ is the assumed logical
+T rate per second. This prices a CCX at four T gates and assumes
+$10^{14}$ classical scalar operations per second. The 43,264-CCX
+scenario uses $64\cdot26^2$ as a simple multiplication budget.
 
 \begin{center}
-\captionof{table}{Smallest power-of-two context at which free-QRAM quantum
-sampling beats the best classical route, by oracle cost and logical T rate,
-for native-scale scores ($M=N$).}\label{tab:cross}\small
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{First power of two at which the quantum work proxy
+falls below the classical proxy in the free-QRAM scenario ($M=N$).
+These are projections under the stated prices.}\label{tab:cross}\small
 \begin{tabular*}{.8\linewidth}{@{\extracolsep{\fill}}rrrr@{}}
 \toprule
 CCX per call & T rate (s$^{-1}$) & $K=1$ & $K=435$\\
@@ -185,22 +201,21 @@ CCX per call & T rate (s$^{-1}$) & $K=1$ & $K=435$\\
 43,264 & $10^{6}$ & $2^{78}$ & $2^{94}$\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
-The single entry below $2^{30}$ tokens combines free QRAM, a 100-Toffoli
-oracle for a 64-dimensional dot product, a logical T rate five orders above
-the optimistic setting used elsewhere in this project, native-scale scores
-and a single sample. Each assumption is far from current projections, and
-coherent memory access is itself contested~\cite{crit}. With explicit
-loading (Table~\ref{tab:loader}) no crossover occurs at any tested length.
+The earliest crossing in this grid, $2^{28}$, assumes one draw,
+a 100-CCX oracle and $10^{11}$ logical T gates per second. At the
+same prices, $435$ draws move it to $2^{43}$. These thresholds depend
+on the proxies, including the assumption of free coherent memory
+access~\cite{crit}. They place no lower bound on other implementations.
 
-\clearpage
 \section{Can a decoder return the same token on time?}\label{sec:token}
 This section reports a separate study by one of us (Z.N.). Its logs and
 replication files were not available to the other authors when this draft
-was prepared. We checked the arithmetic of the time projection and the
-plausibility of the intervals. We could not check the agreement counts or
-the CPU timing, and we do not claim an independent replication.
+was prepared. We reproduced the time arithmetic. The measured CPU times, agreement
+counts and resampling intervals remain unverified. We exclude this study
+from the evidence for the main conclusions.
 
 The study has no initial cache. A synthetic decoder processes 128 tokens
 and returns its first greedy prediction. The decoder has 12 layers, width
@@ -226,6 +241,8 @@ in microseconds is
 The largest budget within the measured median is 65,039.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Simulated agreement with the noiseless decoder on 25
 prompts for each of four weight sets (collaborator's study, not
 independently replicated). The time column is a projection. Intervals
@@ -241,6 +258,7 @@ $m$ per stage & Projected ms & Matches / 100 & 95\% interval\\
 2,391,765 & 6,740.00 & 98 & 95--100\%\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
 No tested budget met both the CPU deadline and the illustrative 95\%
@@ -248,6 +266,5 @@ agreement target. At the deadline, a rule that always chose each weight
 set's most common reference token would have matched 75 of 100 cases.
 This diagnostic uses the test labels. Its proximity to 76 matches shows
 why overall agreement needs context. The study does not measure a quantum
-device or establish a minimum copy count. One microsecond per complete
-sample is optimistic by several orders of magnitude for a fault-tolerant
-circuit of this size, so the projection favours the quantum side.
+device or establish a minimum copy count. The projection assumes a one-microsecond sample without deriving that time
+from a compiled circuit.

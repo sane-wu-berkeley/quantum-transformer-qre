@@ -1,0 +1,1955 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,array}
+\usepackage[font=small,labelfont=bf,skip=4pt,hypcap=false]{caption}
+\usepackage{xcolor}
+\definecolor{inkblue}{RGB}{15,65,105}
+\usepackage[colorlinks=true,allcolors=inkblue]{hyperref}
+\hypersetup{pdftitle={Score normalization and the cost of quantum attention},
+pdfauthor={Phillip Kerger, Zitian Ni and Sane Wu}}
+\setlength{\abovedisplayskip}{7pt}
+\setlength{\belowdisplayskip}{7pt}
+\widowpenalty=10000
+\clubpenalty=10000
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\loss}{\Delta\mathrm{NLL}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{1.4em}
+\raggedbottom
+\begin{document}
+\noindent{\small\color{inkblue}Coauthor draft 4.1 \hfill 25 December 2026}
+\begin{center}
+{\LARGE\bfseries Score normalization and the cost of quantum attention}\\[9pt]
+{\large Phillip Kerger \quad Zitian Ni \quad Sane Wu}\\[3pt]
+University of California, Berkeley
+\end{center}
+\begin{abstract}
+An encoding that simplifies quantum attention can also make its output
+easy to approximate classically. We study a global normalization in the
+quantum transformer of Guo et al. For unit input rows, the scores have
+magnitude at most $1/n$ at length $n$, and a running mean approximates a
+head with bounded values to error $O(1/n)$. In matched training, models
+with this normalization averaged 95.82\% accuracy on counting and 6.03\%
+on retrieval, where chance was 6.25\%. Amplifying the centered output by
+$n^2$ can preserve a signal that first-order moments miss. Quadratic
+moments reduce the worst-case error to $O(1/n)$.
+
+We compared these summaries with cache baselines on three pretrained
+models. At native scale, a cache baseline had the lowest head error in
+all 135 settings where every family fit. For the amplified target,
+second-order summaries met our exploratory improvement criterion in
+46 of 135 settings with stored keys and 27 of 111 with free access to
+keys. These comparisons measure head error. In separate prediction
+tests, a linear approximation closely reproduced rescaled models even
+when rescaling substantially increased their loss. Finally, we derive
+a break-even condition for a specified quantum lookup circuit and
+show how it depends on the requested output and the cost of access.
+\end{abstract}
+
+\section{Introduction}
+On 512 book targets, a linear approximation agreed with a normalized
+Qwen model on every greedy choice. Yet the normalized and original
+models assigned very different probabilities to the next token.
+Their mean total variation distance was 0.99. The reference model
+therefore matters as much as the accuracy of the approximation.
+
+We examine one encoding of the quantum transformer proposed by
+Guo et al.~\cite{guo}. It divides the attention scores by a global
+scale before applying softmax. With unit input rows and Frobenius
+loading, the largest attention weight at length 256 is at most
+$e^{2/256}\simeq1.00784$ times the smallest. For a decoder that needs
+only the head output, the running mean is already accurate to order
+$1/n$. A retrieval task poses a harder question. Can a later layer use
+the small differences between these weights?
+
+We study that question in three steps. First we compare averaging and
+retrieval under matched training. We then characterize the precision
+needed when a later layer amplifies the difference between the head
+output and its mean. Finally we compare the cost of supplying the same
+output under explicit assumptions about data access. Table~\ref{tab:contrib}
+summarizes how the arguments relate to prior work.
+
+A central distinction runs through the experiments. The global scale
+above, the unit-vector diagnostic in Section~\ref{sec:equal}, and the
+projected Frobenius scale in Section~\ref{sec:frozen} define different
+score rules. We use the first for a uniform bound, the second to isolate
+storage costs, and the third for tests on complete language models.
+Our conclusions concern these rules and the implementations examined here.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Contributions and their sources.}\label{tab:contrib}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{.49\linewidth}>{\raggedright\arraybackslash}p{.47\linewidth}@{}}
+\toprule
+Result in this paper & Prior methods and results\\
+\midrule
+Proposition~1: TV of the normalized row from uniform, and the running-mean
+consequence for the global Frobenius encoding of~\cite{guo}. &
+The encoding and score denominator of Guo et al.~\cite{guo}. Influence decay
+with length~\cite{hahn}.\\
+Theorem~1: tight rate $\Theta(g_nn^{-(d+1)})$ for fixed moment summaries
+of an amplified centered head. &
+Taylor attention constructions~\cite{linear,vitality,shift,expand};
+finite differences.\\
+Theorem~2: coordinate threshold $p(D_d-1)$ for continuous summaries. &
+Borsuk--Ulam collisions for attention states~\cite{he}; flat-limit kernel
+spectra~\cite{flat}; nonlinear widths~\cite{widths,stable}.\\
+Proposition~3: bit count with an unknown suffix and the mean
+decomposition identity. &
+Metric entropy of a box~\cite{kt}; Yao's principle~\cite{yao}.\\
+Equal-memory comparison on three model families (Section~\ref{sec:equal}). &
+KV quantization and window baselines~\cite{kivi,streaming}.\\
+Loader costs, observed score ranges and sensitivity to oracle prices
+(Section~\ref{sec:resources}). &
+Query bounds via maximum finding and amplitude
+amplification~\cite{duerr,boyer,amplify}; QROM~\cite{babbush,low}.\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{center}
+
+\section{Setting and three output contracts}\label{sec:contracts}
+\paragraph{Selection.}
+We train two networks on the same examples from the same initialization.
+One uses the global normalization defined below. The other divides dot
+products by the square root of the head width. We compare test accuracy
+after training. Replacing the score rule in a frozen network answers a
+different question, so we report those results separately.
+
+\paragraph{Simulation.}
+We freeze a model and replace only its attention calculation. We call the
+original checkpoint's calculation \emph{native attention}. For
+distributions $P,Q$ on the same vocabulary, total variation
+$\TV(P,Q)=\tfrac12\sum_x|P(x)-Q(x)|$ measures how much probability mass
+must move to turn one into the other. We report changes in negative log
+likelihood (NLL) in nats per target. Let $P$ be the native next-token
+distribution, $Q$ the exact distribution after changing the scores, and
+$R$ a classical approximation to that changed model. For any prompt,
+\[
+ \big|\TV(P,R)-\TV(P,Q)\big|\le \TV(Q,R).
+\]
+A good approximation to a changed model can reproduce its mistakes as
+faithfully as its successes.
+
+\paragraph{Three output contracts.}
+A quantum and a classical procedure are comparable only if they return the
+same thing. We distinguish three outputs and compare each with its own
+classical baseline.
+\begin{enumerate}
+\setlength{\itemsep}{1pt}
+\item \emph{A quantum probability state} $\sum_i\sqrt{p_i}\,|i\rangle$, for a
+consumer that stays quantum. Baseline: compute $p$ classically and prepare
+the state directly.
+\item \emph{A classical attention vector} $\sum_ip_iv_i$ to stated accuracy.
+Baselines: an exact scan, classical sampling with the same number of draws,
+and the moment caches of Section~\ref{sec:equal}.
+\item \emph{An end-to-end prediction}, a next token that should match the
+original model. Baseline: the classical decoder at the same agreement
+target, measured in wall-clock time.
+\end{enumerate}
+In the explicit loading comparison, both sides start with the same classical queries, keys and values.
+Section~\ref{sec:resources} also reports what changes under free coherent
+memory.
+
+\paragraph{Scope of the theory.}
+We analyze a single centered head. In Theorems~1--2 and Proposition~3 the
+decoder knows the keys and can read them again when a query arrives
+(\emph{free keys}). The equal-memory experiments also cover the case in
+which keys must be stored.
+\section{Related work}\label{sec:related}
+\subsection{How much can a normalized head select?}
+A quantum circuit can represent a matrix after dividing it by a scale
+large enough to bound its operator norm. Where that division happens
+matters. Multiplying the output of a linear map by the same scale
+recovers the original answer. Multiplying the output of softmax by
+a constant cannot recover the original weight ratios.
+
+Guo et al.~\cite{guo} explain in Appendix B how the encoding scale
+can serve as the divisor inside softmax. They leave room for different
+encodings. We study one choice that uses the Frobenius norm of the
+whole input. Other designs, including the parameterized vision
+circuits of Cherrat et al.~\cite{vision}, implement different maps.
+Even within softmax attention, the requested computation varies.
+Song et al.~\cite{song} preprocess data to answer approximate row
+queries when the kernel has favorable statistical dimension.
+Li~\cite{li} charges for data movement and classical reporting across
+a causal head, including backward gradients. A decoder with one new
+query has fewer rows over which to spread that work.
+
+\paragraph{A test that separates averaging from retrieval.}
+Hahn~\cite{hahn} shows how the influence of a single symbol can
+decrease with length under fixed assumptions on the network.
+The distinction between hard selection, averaging over ties and
+softmax also matters for expressivity \cite{merrill,hard}.
+Liu et al.~\cite{lost} find that a language model's retrieval
+accuracy can vary with the location of the relevant text.
+A failure to recall one item therefore has several possible causes.
+
+We compare counting and retrieval with matched training runs.
+An average preserves a fraction. To retrieve a value by key, a
+model must preserve the association between the two. A small
+change in weight can carry that information if a later operation
+amplifies it. We therefore also study a separate model with a gain that grows with length. This modification falls outside a fixed
+sensitivity argument.
+
+\paragraph{What a classical approximation must match.}
+Linear attention accumulates key features and their products with
+values \cite{linear}. ViTALiTy uses a first-order Taylor term with
+a sparse correction \cite{vitality}. TaylorShift reorganizes a
+quadratic rule \cite{shift}. Huang extends the expansion to higher
+orders \cite{expand}. These constructions supply natural baselines.
+We ask how well even the best decoder can use a fixed collection
+of these sums when a subsequent layer magnifies the error.
+
+\subsection{How much information must the decoder retain?}
+Three questions about memory have different answers. How quickly
+can we compute all rows? How much state must we update as tokens
+arrive? How many numbers suffice to answer a later query if the
+keys are still available?
+
+Alman and Song~\cite{alman} relate the time for full attention to
+entry bounds. Chen et al.~\cite{chen} study space in a stream.
+Zweiger et al.~\cite{match} fit a compact cache that reproduces
+attention outputs and mass on reference queries. We allow a single
+summary after the entire list has arrived. The decoder can read
+every key again. It must handle any query in the unit ball,
+including one absent from a calibration set. This assumption
+makes the cost of retaining values easier to isolate.
+
+Practical cache compression charges keys as well. KIVI quantizes keys per
+channel and values per token at two bits~\cite{kivi}. StreamingLLM keeps a
+few initial tokens and a recent window~\cite{streaming}. Haris and
+Onak~\cite{harisonak} prove that a worst-case space lower bound of $\Omega(nd)$ in their token-generation model when $d=\Omega(\log n)$, where $d$
+is the key and value width.
+Communication complexity has been used for transformer lower bounds before,
+for different functions~\cite{sanford}. Our Proposition~3 sits on the
+other side of these results. It gives the decoder every key for free, so
+its bound concerns value information only. Section~\ref{sec:equal}
+compares both settings on real heads at matched bit budgets.
+
+\paragraph{The closest lower bound.}
+A continuous encoder changes its stored numbers continuously as
+the input changes. Nonlinear approximation theory asks how few
+such numbers can describe a family to given accuracy
+\cite{widths}. Stability can impose additional requirements on
+both maps \cite{stable}. For set functions, Wagstaff et
+al.~\cite{sets} show that a small latent dimension can prevent
+universal approximation by sums of features.
+
+He and Yu~\cite{he} already treat fixed keys and variable scalar
+values. Their argument chooses a finite set
+of queries and uses the Borsuk--Ulam theorem to find opposite
+values with the same encoding. The inverse response matrix
+then bounds the error. They also give a spectral benchmark
+for an ellipsoid of values. Their subsequent work~\cite{horizon}
+asks when new tokens reveal differences in normalization mass.
+The fixed-key argument alone is a direct precedent for our proof.
+
+\paragraph{What changes as the scores shrink?}
+If each score is $q^\top k_i/n$, all rows approach the same
+average. A rank test at a fixed length cannot tell us how fast
+the remaining directions disappear. Barthelm\'e and
+Usevich~\cite{flat} analyze related eigenvalue scales for kernel
+matrices as the points approach one another. In our setting
+$e^{q^\top k/n}$ equals a Gaussian kernel on the scaled points
+times separate row and column factors. This explains why
+polynomials appear in both analyses.
+
+We subtract the mean and multiply the residual by $g_n$.
+Centering removes the constant feature. We ask which polynomial
+degrees remain necessary for vector values as $n$ increases.
+Theorem 2 gives upper and lower rates for fixed dimensions and a
+fixed number of stored real coordinates. It leaves the storage
+of keys, numerical precision and online updates unpriced.
+
+\subsection{What does an attention calculation cost?}
+Quantum learning algorithms differ in how they receive data and
+what the next operation consumes \cite{qml}. A linear solver,
+for example, can encode its answer in a state \cite{hhl}. A
+decoder that needs a list of numbers must do additional work.
+Tang~\cite{tang} showed how comparable classical sampling access
+alters a speedup claim for principal component analysis.
+Aaronson~\cite{aaronson} listed the input and output caveats that such
+comparisons must address.
+Arrazola et al.~\cite{practice} measured the practical cost of
+related classical algorithms. Even the examples available to
+a learner can change a comparison \cite{power}. We give the two
+implementations the same classical query, keys and values when
+counting lookup work.
+
+\paragraph{Access.}
+Quantum random access memory supports coherent queries to stored
+data \cite{qram}. Noise resilience in a routing circuit
+\cite{hann} and the cost of controlling it \cite{crit} address
+separate engineering questions. Signal processing, qubitization
+and singular value transformation explain how to act on an
+encoded operator \cite{qsp,qubit,qsvt,unify}. A count of uses of that
+operator leaves its implementation open.
+
+For a classical list we compare direct preparation
+\cite{direct,grover} with a fixed SelectSwap schedule
+\cite{babbush,low}. The workspace matters
+because extra qubits can reduce circuit depth \cite{yuan}. A
+black-box amplitude oracle \cite{bausch} or a piecewise description
+of the amplitudes \cite{piece} could change this comparison.
+We also separate the ideal queries needed to find a score shift
+and amplify success \cite{duerr,boyer,amplify} from the gates
+that supply one such query.
+
+\paragraph{Output.}
+Kerenidis et al.~\cite{klp} estimate magnitudes and signs to
+recover classical coordinates. Reconstructing a state to a given
+error \cite{haah} and predicting a collection of observables
+\cite{shadow} ask for different information. Neither objective
+alone determines whether a decoder selects the same token.
+Two almost equal top scores can switch order after a small error.
+We therefore compare token agreement and a CPU deadline for a
+specified readout procedure. The time projection depends on
+the hardware assumptions \cite{cross}.
+
+\paragraph{The question we test.}
+Can a scale that simplifies quantum implementation preserve
+retrieval, and how much classical information does the surviving
+signal require? We measure the cost of changing the model first.
+We then measure the cost of approximating that changed model.
+We measure the discrepancy from the native model separately.
+\section{When does a running mean suffice?}\label{sec:select}
+The ratio of two softmax weights is the exponential of their score difference. The loading scale bounds that difference uniformly.
+ 
+Let $S\in\mathbb R^{N\times d}$ have unit Euclidean rows $s_i$.
+Fix a query $j$ and a nonempty visible set $I$ of size $m$. With
+$\alpha_s=\|S\|_F=\sqrt N$ and
+$\alpha_w\ge\max(\norm{W_q},\norm{W_k})>0$, define
+\[
+ z_i=\frac{(s_jW_q)(s_iW_k)^\top}{\alpha_s^2\alpha_w^2},
+ \quad p_i=\frac{e^{z_i}}{\sum_{k\in I}e^{z_k}},
+ \quad v_i=s_iW_v,\qquad i\in I.
+\]
+Here matrix $2$-norms are spectral norms. We adopt the score
+denominator in Appendix B of \cite{guo} and explicitly choose global
+Frobenius loading. A causal mask restricts $I$ before normalization.
+Additional finite score biases would enter the range bound below.
+
+\paragraph{Proposition 1.}
+For uniform weights $u_i=1/m$, head output $\mu=\sum_{i\in I}p_iv_i$
+and mean $\bar v=m^{-1}\sum_{i\in I}v_i$,
+\[
+  \TV(p,u)\le \tanh\!\left(\frac{1}{2N}\right),
+  \qquad \norm{\mu-\bar v}\le\frac{\norm{W_v}}{N}.
+\]
+
+\paragraph{Proof.}
+Cauchy--Schwarz gives $|z_i|\le1/N$. Let $R$ denote the difference
+between the largest and smallest visible scores. For any subset $A$
+of uniform mass $a$, the largest possible softmax mass at range $R$
+places every score in $A$ at the upper endpoint and all others at
+the lower endpoint. Consequently
+\[
+ p(A)-u(A)\le \frac{ae^R}{1-a+ae^R}-a
+ \le \frac{e^{R/2}-1}{e^{R/2}+1}.
+\]
+The second inequality follows by maximizing over $a\in[0,1]$, with
+maximizer $1/(1+e^{R/2})$. Taking the largest difference over subsets
+gives $\TV(p,u)\le\tanh(R/4)$. Since $R\le2/N$ and
+$\norm{v_i}\le\norm{W_v}$, the triangle inequality bounds the vector
+error by $2\norm{W_v}\tanh(1/(2N))\le\norm{W_v}/N$.
+\hfill$\square$
+
+\paragraph{What the bound buys.}
+At $N=256$ the weight error is below $0.002$. For a growing visible
+prefix a decoder can maintain its mean by adding
+$(v_m-\bar v_{m-1})/m$ to the previous mean. After initialization this
+costs one vector update per token, independent of the prefix length.
+The guarantee depends on the global loading length $N$, even when
+$m<N$. A changing arbitrary mask need not admit this update.
+
+\paragraph{Why prediction requires a separate test.}
+Suppose two centered residuals are $\delta h$ and $-\delta h$ for
+a centered unit vector $h$. Their distance is $2\delta$, yet unit
+normalization sends them to opposite vectors for every $\delta>0$.
+Thus a uniform stability argument for ideal normalization needs a
+lower bound on the residual norm. In practical networks the stabilizing
+constant, affine parameters and downstream maps also matter.
+
+\subsection{What the models learned}
+We trained 216 single-head networks. The grid crossed widths 64, 128
+and 256 with depths 1, 2, 4, 8, 16 and 32. Each task and score rule
+used the same three seeds. At each layer, the global rule set
+$\alpha_w$ to the largest Frobenius norm of the three projection
+matrices. We used the whole sequence length $N$ in every row.
+The comparison rule used the usual divisor $\sqrt{d}$.
+Both models added the attention output to the input, centered each
+row, and normalized it to unit length. They repeated the residual
+and normalization steps around a two-layer GELU network of inner
+width $2d$.
+
+Recall episodes contained 64 distinct keys and 16 balanced value
+classes. The input at a value position already included its key.
+The first layer started with aligned projections so that the correct
+key scored highest. This setup lets us study selection without first
+having to learn which key belongs to each value. For counting,
+the marked fraction took one of eight equally likely values
+$(2c+1)/16$, $c=0,\ldots,7$.
+
+Each run used 1,536 AdamW updates with batches of 32. The first
+768 steps used length 64, the next 640 used 128 and the final
+128 used 256. All runs entered the analysis. Each task used 2,048
+held-out episodes of length 256. Scores below average over the
+18 architectures and three seeds. Models shared test episodes.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Test accuracy by training and evaluation
+rule. The last two rows switch the rule after training.}\label{tab:train}\par\smallskip
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}llrr@{}}
+\toprule
+Training & Evaluation & Recall & Counting\\
+\midrule
+Standard & Standard & 99.87\% & 93.18\%\\
+Global & Global & 6.03\% & 95.82\%\\
+Standard & Global & 6.38\% & 25.68\%\\
+Global & Standard & 6.07\% & 24.84\%\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+The three-seed means for recall ranged from 5.79\% to 6.32\% under
+global scaling and from 97.71\% to 100\% under standard scaling.
+Chance was 6.25\%. The globally scaled models counted perfectly at
+17 of 18 settings. Both rules struggled on counting in the largest
+network. This makes the small difference in average counting accuracy
+hard to interpret. The recall gap held across the grid.
+
+The last row is especially informative. Restoring the usual score
+scale after training did little for recall. The trained weights
+also matter. These finite training runs leave open whether a different
+initialization, training budget or downstream gain could recover the signal.
+% Requires amsmath and amssymb. The manuscript can include this file alone.
+\section{Approximating an amplified attention head}
+\label{sec:p13-moment}
+A small difference can matter if we multiply it by a large number.
+Here $n$ counts visible positions, $g$ is that multiplier and $d$
+denotes polynomial degree. A moment is a sum of values weighted
+by a power or product of key coordinates.
+
+Write $z_i=x^\top k_i$ for the $n$ visible scores, with any common
+scale absorbed into $x$. Let $\|v_i\|_2\le V$, $\bar v=n^{-1}\sum_i v_i$,
+$p_i=e^{z_i}/\sum_j e^{z_j}$, and $\mu=\sum_i p_i v_i$.
+We study a modified head that returns $F=g(\mu-\bar v)$, where $g\ge0$ is known.
+For $P_d(z)=\sum_{j=0}^d z^j/j!$, define $p^{(d)}$ by normalizing
+$P_d(z_i)$ and define $\mu_d,F_d$ analogously. Thus $F_0=0$.
+We assume nonnegative polynomial weights with positive sum.
+This holds for every degree when $|z_i|<1$ by pairing terms, and
+for degree two on the entire real line.
+
+\paragraph{Lemma 1 (row error).}
+Let $b=\max(0,\max_i z_i)$, $\bar z=n^{-1}\sum_i z_i$ and
+$M_j=n^{-1}\sum_i|z_i|^j$. Then
+\begin{equation}\label{eq:p13}
+ {\rm TV}(p,p^{(d)})\le B_d:=e^{b-\bar z}\frac{M_{d+1}}{(d+1)!},
+ \qquad \|F-F_d\|_2\le 2gVB_d .
+\end{equation}
+The ordinary attention output obeys the same bound with $g=1$.
+
+\paragraph{Proof.}
+For nonnegative vectors $a,c$ of positive masses $A,C$,
+\[
+ \tfrac12\|a/A-c/C\|_1
+ \le (\|a-c\|_1+|A-C|)/(2A)\le \|a-c\|_1/A.
+\]
+Taylor's remainder gives $|e^{z_i}-P_d(z_i)|\le
+e^b |z_i|^{d+1}/(d+1)!$. Jensen's inequality gives
+$\sum_i e^{z_i}\ge ne^{\bar z}$. The value error follows by
+the triangle inequality because the uniform term cancels. $\square$
+
+\paragraph{A test for linear accuracy.}
+Let $r=\|z\|_2$. For $V>0$ the linear error in units of $V$ is bounded by
+$g e^{r(1+1/\sqrt n)}r^2/n$. Thus for bounded $r$ and $g=O(n^2)$,
+$r^2=o(1/n)$ suffices. One score of order $1/n$ with all others
+zero satisfies this condition. A dense row of such scores
+may fail it. The quadratic guarantee for $|z_i|\le1/n$ is
+\[
+ \|F-F_2\|_2\le gVe^{2/n}/(3n^3).
+\]
+
+\paragraph{Which scale is available?}
+Unit input rows, global Frobenius input scale $\sqrt n$, and a common
+operator bound on query and key weights give $|z_i|\le1/n$ by
+Cauchy--Schwarz. Normalizing projected scores by
+$\|Q\|_F\|K\|_F$ gives only $r\le\|q\|_2/\|Q\|_F\le1$ in general.
+The latter needs its own row estimates. A constant shift of logits
+preserves softmax but changes a Taylor approximation.
+
+\paragraph{One weak match.}
+Suppose one key has score $\delta=1/(\sqrt{2}\,n)$ and all others have
+score zero. Let the values sum to zero and let $v_*$ be the matched
+value. With gain $n^2$ the exact and linear outputs are
+\[
+ n^2\frac{e^\delta-1}{n+e^\delta-1}v_*
+ \quad\text{and}\quad n^2\frac{\delta}{n+\delta}v_* .
+\]
+Both tend to $v_*/\sqrt2$. The mean gives zero. The difference
+between exact and linear is $O(1/n)$. A single weak match can
+therefore survive amplification and still be easy to reproduce.
+\subsection{When a linear cache loses the answer}
+Consider four equally common records. Two have key zero, one has
+key $-1$ and one has key $+1$. Give the two zero keys value $-1$
+and the others value $+1$. Now reverse every value sign. The
+two lists have the same mean value and the same sum of key--value
+products, both zero. A linear cache cannot tell them apart.
+
+For a query with scores $k_i/n$, the exact amplified output of the
+first list, repeated to length $n$ divisible by four, is
+\[
+ n^2\,\frac{\cosh(1/n)-1}{\cosh(1/n)+1}\longrightarrow\tfrac14 .
+\]
+The reversed list gives its negative. The statistic $\sum_i k_i^2v_i$
+distinguishes the lists immediately. This example uses a free query.
+Appendix~\ref{app:pair} constructs the same obstruction with unit
+input rows, shared projection matrices and a final query token.
+
+\paragraph{Theorem 1 (fixed moments).}
+Suppose the decoder knows the keys, the query, the length $n$ and
+the gain $g_n>0$. Its only information about the values is
+$H_j=\sum_i k_i^{\otimes j}v_i^\top$ for $0\le j\le d$.
+Assume $\|v_i\|_2\le1$ and $|z_i|\le1/n$. For each fixed integer
+$d\ge0$, the smallest worst-case expected Euclidean error is
+\[
+ \inf_{\widehat F}\sup_{\rm inputs}
+ \mathbb E\|\widehat F-F\|_2=\Theta_d(g_n n^{-(d+1)}).
+\]
+The expectation allows the decoder to randomize. The upper bound
+uses Lemma 1 and the lower bound uses two inputs with the same
+summaries. We give the full proof in Appendix~\ref{app:pair}.
+
+\paragraph{What this means for the cache.}
+For $g_n=n^2$, the error grows like $n$ if we keep only the
+mean. It can stay bounded away from zero with linear moments.
+Quadratic moments reduce the worst-case rate to $1/n$.
+The lower bound concerns the best use of those moments, including
+nonlinear functions of their entries.
+
+For keys of width $h$, all monomials through degree $d$ give
+$D_d=\binom{h+d}{d}$ features. The count includes one constant.
+A linear cache can fail because it kept the wrong features or
+because it kept too few numbers. To separate these explanations,
+we next let the encoder choose any continuous function of the values.
+\subsection{How many real numbers must a summary retain?}
+We now give the encoder the full list of keys and values. It must
+write its summary before seeing the query. At query time the decoder
+can still read every key, but it has lost access to the values.
+This models the information needed to answer a query. It places
+no limit on the cost of reading keys or building the summary.
+
+\paragraph{Relation to earlier work.}
+We adapt the fixed-key argument of He and Yu~\cite{he} to a centered
+head with vector values. Their construction uses finitely many probes
+and the Borsuk--Ulam theorem to force a collision. The flat-limit kernel
+analysis of Barthelm\'e and Usevich~\cite{flat} motivates the polynomial
+rates. Here centering removes the constant feature and each remaining
+monomial carries $p$ coordinates. We derive the resulting threshold
+directly from a finite Gram matrix in Appendix~\ref{app:continuous}.
+
+\paragraph{Theorem 2 (continuous summaries).}
+Fix key dimension $h\ge1$, value dimension $p\ge1$ and a nonnegative
+integer $m$. Keys, queries and values lie in their Euclidean unit
+balls. Set $z_i=q^\top k_i/n$. For each key list the encoder maps
+the values continuously into $\mathbb R^m$. Allow any deterministic
+decoder and let $e_m(n)$ be the infimum of its worst-case Euclidean
+error over such encoder--decoder pairs. Choose $d$ so that
+\[
+ p(D_d-1)\le m < p(D_{d+1}-1),\qquad D_j=\binom{h+j}{j}.
+\]
+Then, for any known sequence $g_n>0$,
+\[
+ e_m(n)=\Theta_{h,p,d}(g_n n^{-(d+1)})\qquad(n\to\infty).
+\]
+
+\paragraph{Upper bound.}
+Store one $p$-vector $\sum_i k_i^\beta(v_i-\bar v)$ per
+nonconstant monomial $k^\beta$ of degree at most $d$. Here $\beta$
+is a vector of nonnegative integer exponents. The missing constant
+term is zero. The decoder computes the denominator from the keys
+and forms the numerator by expanding $P_d(q^\top k_i/n)$.
+This gives $F_d$ exactly and costs $p(D_d-1)$ real coordinates.
+Lemma 1 gives the claimed error.
+
+\paragraph{Why fewer coordinates can fail.}
+Choose $D_{d+1}$ key locations at which a polynomial of degree at
+most $d+1$ is determined by its values. Vary one value vector per
+location while holding their sum at zero. The encoder has fewer
+coordinates than this family has free parameters. Continuity forces
+some opposite assignments to have identical summaries. A query at
+one of the key locations separates their outputs by at least a
+constant times $g_n/n^{d+1}$. Appendix~\ref{app:continuous} proves
+the separation and the collision.
+
+\paragraph{Limits.}
+For one key coordinate and one value coordinate, the thresholds
+are particularly simple. A single number gives degree one. Two
+give degree two. The count applies to a completed summary in exact real arithmetic.
+A streaming implementation can require extra state while it updates
+the mean. A discontinuous map can encode arbitrarily many real
+numbers in one real coordinate. Our result does not cover it, a
+randomized encoder, or a decoder with a second pass over the values.
+The constants depend on the fixed dimensions.
+\subsection{What the cache costs to maintain}
+We now count both key and value storage. Theorem 2 instead gave
+the decoder the keys for free.
+Let the key width be $h$, the value width be $p$, and
+$D_d=\binom{h+d}{d}$. For multi-indices $\beta$ with $|\beta|\le d$
+define $\phi_d(k)_\beta=k^\beta/\sqrt{\beta!}$. The multinomial
+theorem gives $\phi_d(x)^\top\phi_d(k)=P_d(x^\top k)$. Maintain
+\[
+ C_d=\sum_{i=1}^n\phi_d(k_i)[1,v_i^\top],\qquad
+ [a,b^\top]=\phi_d(x)^\top C_d,\qquad \mu_d=b/a .
+\]
+Each append is one outer product addition. For a sliding window,
+subtract the departing item, which must be accessible. A prefix-wide
+scalar can vary with time if folded into $x$ at query time. Changes
+to past keys that cannot be represented this way may require rebuilding.
+
+\paragraph{Accounting.}
+At fixed degree the dense implementation uses $D_d(p+1)$ stored
+scalars and order $D_d(p+1)$ work per update or query. Building
+from a cold cache costs order $nD_d(p+1)$. Norm bookkeeping, projections
+and any eviction history cost extra. At $h=p=64$ the linear summary
+stores 4,225 numbers and the quadratic summary stores 139,425.
+An ordinary KV cache stores $128n$ numbers. The quadratic summary
+first uses fewer numbers at $n=1,090$. This comparison assumes equal
+scalar precision and excludes history. It is not a latency crossover.
+Section~\ref{sec:equal} replaces scalar counts by bits, including every
+quantization parameter, and measures error on real heads.
+
+\paragraph{Numerical precision.}
+Let $a'=a-n$ and $b'=b-n\bar v$ be contributions from positive
+degrees, accumulated directly. Then
+$F_d=g(b'-a'\bar v)/(n+a')$. This form avoids subtracting two
+nearly equal normalized outputs. If the unamplified signed vector
+has additional arithmetic error at most $\eta$, the total bound is
+$2gVB_d+g\eta$. At gain $n^2$ vanishing worst-case arithmetic error
+therefore calls for $\eta=o(n^{-2})$ unless additional cancellation
+can be established. The theorem counts real scalars, not bits.
+
+\paragraph{From rows to predictions.}
+Use the maximum Euclidean error across visible positions. Suppose
+the approximate layer $\ell$ is $L_\ell$-Lipschitz on both trajectories
+and its discrepancy on the exact trajectory is at most $\epsilon_\ell$,
+including all heads, output projection and normalization. For instance,
+before subsequent normalization, concatenated head errors $e_h$ followed
+by a projection $W$ contribute at most $\|W\|_2(\sum_h e_h^2)^{1/2}$.
+Adding and subtracting the approximate layer on the exact input gives
+$E_\ell\le L_\ell E_{\ell-1}+\epsilon_\ell$. From equal inputs,
+\[
+ E_L\le\sum_{\ell=1}^L\epsilon_\ell\prod_{j=\ell+1}^L L_j .
+\]
+For a logit map of Lipschitz constant $A$ into the maximum norm,
+a top-two gap greater than $2AE_L$ preserves the winner. No such
+constants are assumed for the checkpoints below. Over generation,
+a stepwise coupling bounds path TV by the sum of conditional TVs
+averaged on exact prefixes, capped at one. A single final-row bound
+cannot control all those prefixes.
+\subsection{A bit count when new tokens follow the summary}
+\label{sec:bits}
+Theorem~2 counts real coordinates after the final token. Two changes make
+the question closer to a cache. The summary is written in bits, and $H$
+further tokens may arrive after it is written. When the prefix is the whole input, centering eliminates its mean.
+A suffix changes the reference mean. We quantify how much information
+about the prefix must remain available at that point.
+
+\paragraph{Model.}
+Fix widths $h,p$. Keys $k_i$ and the query $q$ lie in the unit ball of
+$\mathbb R^h$, values $v_i$ in the unit ball of $\mathbb R^p$, and
+$z_i=q^\top k_i/n$ for the final length $n$. With known gain $g>0$, the
+target is $F(q)=g(\mu-\bar v)$ with $\mu,\bar v$ as in Lemma~1, taken over
+all $n$ positions. An encoder sees the first $N=n-H$ pairs and a random
+tape and writes a message whose length $B$ is fixed in advance by the
+public parameters $(n,H,h,p,L,g,\delta,\alpha)$. A decoder sees the message, all
+$n$ keys (\emph{free keys}), the last $H$ values and the query. The parties may use shared and private randomness.
+Inputs are chosen before the coins (an oblivious adversary). Computation
+is free. The protocol succeeds if, for every fixed input, the Euclidean
+error is at most $\delta$ with probability at least $\alpha$. Write
+$a_j=\binom{h+j-1}{j}$, $M=\sum_{j=1}^L a_j$, $R=g/\delta$ and
+$\ell(x)=\log_2\max(1,x)$.
+
+\paragraph{Proposition 3 (single cut, free keys).}
+Fix $h,p$, an integer $L\ge1$ and $0<\alpha\le1$. There are constants
+$C_1(h,p,L,\alpha)$ and $C_2(h,p,L)$ such that, for all
+$n\ge n_0=\max\{6,\,4(M+1)\}$, all $0\le H\le n/2$ and all $g,\delta>0$
+with $R\le n^L$, the minimum message length satisfies
+\[
+ W(R)-C_1\le B^*\le W(R)+C_2,\qquad
+ W(R)=p\sum_{j=1}^{L}a_j\,\ell\!\left(\frac{R}{n^j}\right)
+      +p\,\ell\!\left(\frac{RH}{n^2}\right).
+\]
+The upper bound is attained by a deterministic code that succeeds for all
+queries simultaneously, with $C_2=p(M+1)(\log_2(64M\sqrt p)+1)$. The lower
+bound holds against randomized and discontinuous encoders that succeed
+only per input.
+
+\paragraph{Where the proof comes from.}
+The upper bound quantizes the centered prefix moments
+$C_\beta=N^{-1}\sum_{i\le N}k_i^\beta(v_i-u)$ and the prefix mean $u$, each
+coordinate with a step matched to its weight $n^{-|\beta|}$ or $H/n^2$.
+The following identity explains the mean term. With $a=N/n$, $b=H/n$ and monomial means $A_\beta,B_\beta$ on the prefix and suffix, let $w,D_\beta$ be the suffix counterparts of $u,C_\beta$. Then
+\[
+ T_\beta=aC_\beta+bD_\beta+ab(A_\beta-B_\beta)(u-w),
+\]
+where $T_\beta$ is the full centered moment. The prefix mean drops out of a
+centered head at $H=0$ and returns with weight of order $gH/n^2$ once a
+suffix arrives. The lower bound builds a cube of independently variable moments
+from a unisolvent grid, fixes interpolating queries in advance, packs the
+cube as in the metric entropy of a box~\cite{kt} and removes randomness
+with Yao's averaging principle~\cite{yao}. Appendix~\ref{app:bits} gives the proof and defines both constants.
+
+\paragraph{What the constants mean.}
+The threshold $n_0$ ensures that every grid point receives at least a
+$1/(2(M+1))$ share of the prefix. At $h=p=64$ and $L=3$, needed for
+squared gain at fixed tolerance, $M=47{,}904$ and $n_0=191{,}620$. The
+lower bound is therefore proved only for contexts longer than about
+$1.9\times10^5$ tokens at this width. The upper constant is also large.
+Table~\ref{tab:bits} compares $W(R)$ with the bits actually used by the
+explicit code at $g=n^2$ and $\delta=0.05$.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Bits for one centered head at $g=n^2$, $\delta=0.05$,
+$L=3$, $H=n/2$. ``Degree one and mean'' keeps only the terms of $W(R)$
+that grow with $n$. ``Code'' is the explicit upper-bound code.}
+\label{tab:bits}\small
+\begin{tabular}{rrrrr}
+\toprule
+$h=p$ & $n$ & Degree one and mean & $W(R)$ & Code\\
+\midrule
+1 & 1,024 & 28 & 32 & 57\\
+1 & 1,048,576 & 48 & 52 & 75\\
+64 & 1,024 & 59,515 & 634,850 & 59,666,816\\
+64 & 4,096 & 67,835 & 643,170 & 53,817,856\\
+64 & 1,048,576 & 101,115 & 676,450 & 30,422,016\\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{center}
+
+At width 64 the explicit code exceeds the terms that grow with $n$ by a
+factor of 300 to 1,000. The second-degree term of $W(R)$ is bounded in $n$
+but large, about 575,000 bits, because $\ell(R/n^2)=\log_2 20$ for each of
+133,120 coordinates. The asymptotic shape of the bound is therefore a
+statement about very long contexts. It says little about the memory a
+real head of width 64 needs at a few thousand tokens.
+
+\paragraph{Scope.}
+For bounded gain and fixed positive tolerance, every term of
+$W(R)$ is bounded and the proposition gives $O(1)$ bits. It concerns a
+single cut with known $n$ and $H$. It is not a streaming lower bound and
+not a KV-cache bound, because the decoder reads every key for free. When
+keys must be stored, different bounds apply~\cite{harisonak}. The condition $H\le n/2$ ensures that the prefix occupies at least half
+the input, so its weight in the lower bound stays bounded away from zero.
+Section~\ref{sec:equal} separately considers paid key storage at $H=0$.
+\section{Attention summaries at equal memory}\label{sec:equal}
+A quadratic summary can reduce truncation error and still be a poor
+use of memory. At width 64, a full second-order summary for a completed
+prefix stores 139,360 scalars before quantization metadata. The original
+keys and values at 1,024 positions contain 131,072. We therefore compare
+methods at the same bit budget and allow each to choose its precision.
+
+\paragraph{Design.}
+We recorded queries, keys and values from Pythia-160M, OPT-125M and
+SmolLM2-135M on 32 CNN/DailyMail articles. Each comparison uses one
+checkpoint, one prefix length, and one bit budget per key--value (KV)
+head. Five lengths and 13 budgets give 195 settings. For a prefix of
+length $n$, we evaluate the query at position $n-1$ in every head and
+layer. Several query heads can share a KV head.
+
+We select a configuration for each family on 16 articles and compare
+the selected configurations on the remaining 16. The first two families
+store first- or second-order moments. The latter can use a principal
+subspace. With stored keys the baseline family includes direct KV
+quantization, a recent window with initial tokens, low-rank factors,
+key clustering and the mean. With free keys the comparator stores only
+quantized values. We charge the statistics, quantization parameters,
+format flags and counts each decoder uses. Appendix~\ref{app:equal}
+gives the layouts and the check on budget eligibility.
+
+\paragraph{What counts as an improvement?}
+We average the log of relative error over heads within each article.
+A second-order summary passes our screening rule if its mean error on
+this log scale is lower than both alternatives by more than 0.1 in
+base ten, with an adjusted $q<0.05$ for both paired comparisons.
+This corresponds to a reduction of about 21\% in geometric mean error.
+We chose the cutoff after inspecting early results. Several settings
+share the same articles and selected configurations, so the counts
+describe this grid and cannot be treated as independent trials.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Results where all three families fit. The middle three
+columns count the lowest mean test score. The final column counts the
+subset of second-order wins passing both comparisons.}
+\label{tab:equal}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Target and key access & All fit & Cache & First & Second & Pass both\\
+\midrule
+Native, stored & 135 & 135 & 0 & 0 & 0\\
+Normalized, stored & 135 & 77 & 28 & 30 & 9\\
+Amplified, stored & 135 & 55 & 30 & 50 & 46\\
+Amplified, free & 111 & 78 & 6 & 27 & 27\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+\paragraph{Native attention.}
+The selected cache baseline had the lowest error in every three-way
+comparison (Figure~\ref{fig:native}). The other 60 settings could not
+accommodate even the smallest second-order configuration. At native
+scale the median score range varied from 9.8 to 30.9. A low-degree
+expansion around the mean score can be inaccurate across such a range.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\includegraphics[width=\linewidth]{v4_frontier_long_native.png}
+\captionof{figure}{Native attention. Curves start at the first feasible
+budget. Dotted lines show the FP16 KV payload without metadata.
+The cache family also allows the mean. The extension scores an exact
+match at the plotting floor of $10^{-9}$.}\label{fig:native}
+\end{minipage}
+\end{center}
+
+\paragraph{Normalized attention.}
+We normalize each query, key and value separately and use scores
+$q^\top k_i/n$. The mean stored at 16 bits already gave a small error
+relative to the full output. In the nine settings passing our rule,
+second-order geometric mean errors ranged from approximately
+$2.5\times10^{-8}$ to $5.0\times10^{-8}$. A large relative improvement
+can therefore concern a very small error. We did not propagate these
+compressed heads through later layers or measure their effect on tokens.
+
+\paragraph{Amplified residual with stored keys.}
+Here the target is $n^2(\mu-\bar v)$. Subtracting the mean makes the
+remaining signal central to the comparison. The gain cancels in relative
+error. Consequently the change from the preceding comparison reflects
+the choice of target and denominator. It does not isolate a causal effect
+of increasing the gain.
+
+Second order passed both comparisons in 46 settings. Of these, 28 had
+budgets below the FP16 KV payload, 13 at that payload and five above it.
+Among the 46, the median improvement over first order was 0.61 log units,
+or about a fourfold reduction in geometric mean error. At $n=64$ the
+criterion held in one of 27 eligible settings. At $n=1024$ it held in
+15 of 27 (Figure~\ref{fig:amplified}). A fixed summary can become more
+competitive as the number of stored key--value pairs grows.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\includegraphics[width=\linewidth]{v4_frontier_long_amplified.png}
+\captionof{figure}{Centered residual with stored keys. Blue and orange
+denote first- and second-order summaries. Green shows the cache baseline
+selected on calibration articles. Lower scores indicate smaller error.}
+\label{fig:amplified}
+\end{minipage}
+\end{center}
+
+\paragraph{Amplified residual with free keys.}
+Access to the original keys changes both the baseline and the set of
+feasible budgets. Storing quantized values alone gave the lowest error
+in 78 of 111 eligible settings. Second order passed both comparisons in
+27, including 25 below the FP16 KV payload. The two access models use
+different comparators and different grids of precision choices, so the
+difference between 46 and 27 cannot by itself measure the value of free
+key access. Figure~\ref{fig:freekey} shows the individual curves.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\includegraphics[width=\linewidth]{v4_frontier_long_amplified_freekey.png}
+\captionof{figure}{Centered residual with free access to keys. The
+values-only baseline uses up to 24-bit uniform quantization. A point
+appears whenever that family fits, including budgets outside the
+three-way comparison in Table~\ref{tab:equal}.}\label{fig:freekey}
+\end{minipage}
+\end{center}
+
+The experiment tests a finite set of codecs on one corpus. The low-rank
+and quantized alternatives use a limited set of widths and ranks.
+A different quantizer could change which family wins. All three
+comparisons concern one completed prefix. Neither the cost of updating
+a cache during generation nor its effect on language-model loss can be
+inferred from these head errors.
+\section{Can a model learn to use the small differences?}
+We tested a separate three-layer decoder with four attention heads. We subtracted the uniform
+average from each attention head and multiplied the difference by
+$n^2$ and a learned positive factor per head and layer. We call this
+variant SSgain. Here $n$ is the visible prefix length. Both the
+input and the shared per-head weight scale use numerical estimates
+of spectral norms. The earlier global Frobenius bound need not
+hold. We therefore use the observed score norms in Lemma 1.
+
+In the aligned condition the query and key maps started equal and
+then trained independently. Each test substitutes a new attention
+calculation in every layer of the same trained network. The linear
+rule uses $1+z_i$ divided by the sum of those weights. The mean
+rule sets the signed branch to zero. We used the same three seeds
+and 2,048 test episodes per seed at each length. Training ended at
+length 256.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Recall and local error bounds on aligned SSgain models.
+$R$ is the largest observed score norm on the diagnostic batch.
+$C_1$ and $C_2$ bound mean head error for linear and quadratic
+substitutions, respectively. Entries are rounded.}\label{tab:ssgain}\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+$n$ & $R$ & $C_1$ & $C_2$ & Exact recall & Linear recall & Mean recall\\
+\midrule
+64 & .04096 & .10166 & .001388 & 99.98\% & 99.98\% & 6.15\%\\
+128 & .02158 & .05519 & .000397 & 98.99\% & 98.94\% & 6.10\%\\
+256 & .01343 & .04233 & .000189 & 86.72\% & 86.67\% & 6.12\%\\
+512 & .00855 & .03413 & .000097 & 53.21\% & 53.17\% & 6.38\%\\
+1,024 & .00538 & .02694 & .000048 & 29.26\% & 29.25\% & 6.12\%\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+For each diagnostic row divide vector error by the largest value
+norm in that row, treating a zero row as exact. With mean effective
+gain $\bar g$, Lemma 1 gives
+\[
+ C_1=\bar g e^{R(1+1/\sqrt n)}R^2/n,\qquad C_2=C_1 R/3 .
+\]
+We use the maximum radius because the gain and score norm can
+be correlated. At 256 tokens, 9,216 probe rows had mean gain 59,254.
+The bounds hold on the exact input to each head. The recall columns
+use full trajectories. We did not run quadratic recall on these weights.
+
+At 256 tokens the linear rule changed three of 6,144 decisions.
+The same modification trained with independent initial maps reached
+only 6.33\% recall. In a separate sensitivity test on 128 episodes
+per seed, adding Gaussian noise before amplification with component
+standard deviation $10^{-4}$ times the root mean square of visible
+value entries reduced recall from 86.46\% to 40.17\%.
+The recovered signal depended on both initialization and precision.
+
+The last two rows show why fidelity alone is a poor measure of
+success. The approximation bounds tighten while the model loses
+more than half of its recall.
+\section{Language prediction after training and after rescaling}
+\subsection{Five model sizes at a fixed training budget}
+We trained causal language models on the same 100,663,296 WikiText-103
+targets. Within each shape, runs shared the initialization and data
+order for each seed. We held the head width at 64. Each comparison
+uses three final checkpoints. The largest shape changes both width
+and depth. Equal token budgets across shapes imply different
+amounts of computation.
+
+We compared standard attention with two ways of limiting scores.
+The first (FF) uses the Frobenius norms of the visible input and
+the largest of the per-head query, key and value weight norms.
+The second (R1) takes the unscaled visible score vector $u$ and
+uses $u/\max(\|u\|_2,10^{-12})$. A bound on each row separately
+is weaker than a bound on the operator norm of a whole matrix.
+We include R1 to ask whether spending the full row budget helps.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Test perplexity on 322,009 targets from
+60 articles. Lower is better. The last column gives the paired R1
+minus standard NLL difference in nats and its 95\% article bootstrap
+interval, conditional on the three seeds.}\label{tab:lm}\par\smallskip
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Depth $\times$ width & Params & FF & R1 & Standard & NLL difference\\
+\midrule
+$6\times256$ & 8.92M &72.64&65.85&37.99& .550 [.524, .577]\\
+$10\times256$&12.07M&67.48&61.87&35.59& .553 [.527, .581]\\
+$6\times512$&27.28M&57.44&49.83&28.21& .569 [.542, .597]\\
+$10\times512$&39.87M&52.03&46.02&26.47& .553 [.525, .582]\\
+$14\times768$&111.72M&44.06&39.20&22.94& .536 [.508, .565]\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+Standard attention had the lowest loss in all 15 paired shape and
+seed comparisons. The R1 gap stayed between 0.536 and 0.569 nats
+across the five shapes. Larger models improved under every rule.
+The five sizes give little basis for extrapolating beyond this range.
+
+\paragraph{Relaxing the constraint.}
+At 39.87 million parameters, raising the row radius from 1 to 16
+lowered perplexity from 46.02 to 27.77. Standard attention reached
+26.47. In a separate aligned recall test, raising the radius from
+1 to 4 raised accuracy from 6.10\% to 85.03\%. Both interventions
+allow score norms above one. They show the cost of restricting the
+scores without establishing an implementation at the larger radius.
+
+At the same language-model size SSgain reached perplexity 39.91.
+Its linear approximation changed only 0.15\% of greedy choices.
+Replacing the signed branch by zero changed 71.71\%. A weak preference
+can carry information that a uniform average misses.
+\subsection{Frozen checkpoints and the choice of reference}\label{sec:frozen}
+For a frozen model we rescale each visible row by the product of
+the Frobenius norms of its projected queries and keys,
+\[
+ z_{ti}=\frac{q_t^\top k_i}{\|Q_{I_t}\|_F\|K_{I_t}\|_F},
+ \qquad i\in I_t .
+\]
+Every layer uses this rule from the start of the prefix. Each law
+recomputes its own hidden states. This experiment has no signed gain.
+The relevant bound here is the row estimate in Lemma 1.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Next-token TV from exact projected softmax.
+The last column is the loss increase from native to projected attention
+in nats. Each comparison stays within the checkpoint's vocabulary.}\label{tab:frozen}
+\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Checkpoint & Native & Mean & Linear & Quadratic & Loss increase\\
+\midrule
+Pythia-160M & .77691 & .002365 & .000306 & .000100 & 3.45\\
+OPT-125M & .90381 & .026329 & .004692 & .000585 & 5.75\\
+SmolLM2-135M & .87299 & .015170 & .001663 & .000427 & 5.44\\
+\midrule
+Qwen3-4B-Base & .99000 & .008670 & .000710 & --- & 9.85\\
+Gemma 4 E4B & .80800 & .001060 & .000081 & --- & 4.25\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+The first three rows use 32 previously studied news articles with
+256 tokens per context. Quadratic attention matched the projected
+model's top token in 96 of 96 model--article pairs. Native attention
+differed in 85. The normalized model had a much higher loss.
+The last two rows use 16 targets in each of 32 PG-19 books with
+4,096 tokens of context. The linear approximation matched all 512
+greedy choices in each model. Gemma's local layers used the last
+512 positions. We did not evaluate the quadratic rule on these
+two checkpoints.
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\includegraphics[width=.97\linewidth]{v4_comparison.pdf}
+\captionof{figure}{Left, head errors for the single match
+and the degree-one construction in Appendix~\ref{app:pair}, with
+gain $n^2$ and matched value norm $1/\sqrt2$ in the single-match example.
+Right, the first three rows of Table~\ref{tab:frozen} with marginal 95\% intervals
+from 10,000 article resamples.}\label{fig:comparison}
+\end{minipage}
+\end{center}
+
+\subsection{Do small errors accumulate during generation?}
+We used two nonoverlapping passages from each of 32 PG-19 test
+books. For each prompt length and model we sampled one continuation
+of 1,024 tokens from the exact projected model $P$ at temperature one.
+At each step every alternative $Q$ received the same sampled tokens
+and computed its own probabilities. We also generated separate greedy
+continuations. The sampled paths measure distributional error. Greedy generation tests whether the most likely token stays the same.
+
+For a path $X$ sampled from $P$, set
+$L(X)=\sum_t\log[Q(X_t\mid X_{<t})/P(X_t\mid X_{<t})]$.
+The difference between the probabilities of a path is positive
+under $P$ exactly when $L<0$. Summing those positive differences gives
+\[
+ \TV(P,Q)=\mathbb E_{X\sim P}\big[(1-e^{L(X)})_+\big].
+\]
+The average over 64 prompts estimates the TV of the complete
+continuation laws, averaged across those prompts. Adding one-step
+TV distances would instead give an upper bound.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Estimated continuation TV. We resampled
+books 10,000 times, keeping both passages and both approximations
+together. Intervals are pointwise 95\% percentiles for the paired
+difference.}\label{tab:rollout}\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Model & Prompt & Linear & Mean & Linear minus mean\\
+\midrule
+Qwen & 1,024 & .0415 & .3663 & $-.3248\;[-.3958,-.2528]$\\
+Qwen & 4,096 & .0216 & .1731 & $-.1515\;[-.2021,-.1058]$\\
+Gemma & 1,024 & .0062 & .0702 & $-.0640\;[-.0919,-.0391]$\\
+Gemma & 4,096 & .0018 & .0341 & $-.0324\;[-.0455,-.0210]$\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+For Qwen with 4,096 prompt tokens, mean conditional TV per step was
+0.000611 for the linear approximation. Its estimated path TV was
+0.0216. In the greedy experiment, 37 of 64 linear continuations
+matched every token, compared with 14 for the mean. The corresponding
+counts for Gemma were 62 and 43.
+
+These matches were often easy to sustain. With a 4,096-token prompt,
+the projected Qwen reference generated just 5.28 distinct token IDs
+on average over 1,024 greedy steps. Gemma averaged 3.33. Six Qwen
+prompts elicited a single repeated token. A close approximation
+can preserve this failure too.
+
+The estimates use one sampled path per prompt. The intervals describe
+variation across books with those draws. They cannot establish the
+absence of rare errors or separate all sampling variation from
+differences between prompts.
+\section{Matching native predictive quality}\label{sec:native}
+The previous experiments measured how faithfully a cheap computation
+copied a modified model. For a decoder that must preserve the original
+prediction, that target is too weak. We now measure predictive TV against
+each checkpoint's \emph{native} distribution. Write $\loss$ for the change
+in mean NLL relative to native inference. We require mean TV at most 0.05
+and mean $\loss$ at most 0.10 nat, comparing each token only within its
+own vocabulary. We first multiplied native scores by $0.925$ on 64 news
+articles at $N=256$. OPT-125M and SmolLM2-135M met both mean limits, with
+TV of 0.0395 and 0.0407. Pythia-160M had TV of 0.0523 despite a loss change
+of $-0.0030$ nat. An improvement on the observed target can coexist with
+substantial probability shifts elsewhere in the vocabulary.
+
+\paragraph{Sampling at native scale.}
+On a separate set of 64 news articles we cached the native prefix. At the
+final position in each layer and head we drew $K$ independent indices from
+that row's current softmax and returned their mean value vector. Later
+layers received the perturbed hidden states. We used two positions per
+article and two runs per position. This classical simulation gives the
+sampler exact probabilities and values. It measures the effect of sampling
+without circuit or hardware error.
+
+Across Pythia, OPT and SmolLM2 at $N\in\{256,512,1024\}$, 435 was the
+smallest of the tested budgets $\{64,435,15625\}$ to meet both limits in
+all nine settings. An exploratory joint bootstrap resampled articles
+10,000 times using the largest absolute standardized deviation across
+54 means. At 435 draws the largest upper endpoints were 0.0428 TV and
+0.0563 nat. The wide spacing of the budgets leaves the minimum sufficient
+count unresolved.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Fresh news articles at $N=256$ and $K=435$. Parentheses
+give upper endpoints of marginal 95\% bootstrap intervals. Agreement
+compares greedy tokens with native inference. The Qwen row was run
+separately on a GPU on the same 64 articles and targets.}\label{tab:k435}
+\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Model & $\loss$ (nats) & Predictive TV & Agreement\\
+\midrule
+Pythia-160M & 0.00002 (0.01334) & 0.02620 (0.02953) & 96.88\%\\
+OPT-125M & 0.00955 (0.02346) & 0.03394 (0.03970) & 91.41\%\\
+SmolLM2-135M & 0.00220 (0.01896) & 0.03000 (0.03380) & 95.31\%\\
+Qwen3-4B-Base & 0.00779 (0.02422) & 0.02677 (0.03088) & 99.22\%\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+\paragraph{Held-out check.}
+We fixed 435 draws before selecting one shared target in each of 64
+additional long news articles, excluding earlier article identifiers and
+hashes. We averaged two runs per article and took 10,000 bootstrap
+resamples of these article means. Every upper endpoint met its limit
+(Table~\ref{tab:k435}). The intervals are marginal, and this check covers
+only 256 tokens. OPT's lower greedy agreement illustrates why a criterion
+on the distribution does not directly specify a token match rate.
+
+\section{What must the implementation return?}\label{sec:resources}
+Consider a width-64 head with classical $q,k_i,v_i$ already available and
+scores $z_i=q^\top k_i/8$. We exclude common projection and prefix work.
+We count operations for one row and give the unit of each count.
+A fault-tolerant implementation would also require error correction
+and resource-state production~\cite{litinski}. We have no measured
+quantum timings.
+
+\paragraph{One probability state.}
+To prepare $\sum_i\sqrt{p_i}|i\rangle$ directly, compute the shifted weights
+$e^{(z_i-\max z)/2}$, form a binary tree of subtree norms and rotate
+according to sibling ratios~\cite{direct,grover}. For power-of-two $N$ this
+takes $N-1$ rotations and $N-2$ controlled-X gates after classical angle
+computation. These are logical rotations before synthesis. With 26-bit
+half-angle rounding the state error is at most $\pi\log_2(N)/2^{26}$ by
+summing the maximum error at each level.
+
+Our implementation looks up a radius and six levels of angles in separate
+SelectSwap tables~\cite{babbush,low}. Their lengths are
+$N,N,2N,4N,8N,16N,32N$. With $b\ge26$ bits and 512 clean work qubits, a
+power-of-two swap width $\lambda$ satisfies $b\lambda\le512$, hence
+$\lambda\le16$. The forward and reverse lookup pair for length $J$ uses a
+Toffoli count (CCX) given by
+\[
+ T(J,b,\lambda)=4\max(0,J/\lambda-2)+2b(\lambda-1)\ge J/4-8.
+\]
+Summing over the seven tables gives at least $16N-56$ CCX per signal.
+This exceeds the direct tree's $2N-3$ logical gates under unit gate
+counting at the lengths in Table~\ref{tab:loader}. A complete state
+preparation uses multiple signals. Both counts exclude classical
+preprocessing, and the gate types have different implementation costs.
+
+\paragraph{One classical vector.}
+A classical scan computes $\sum_i p_iv_i$ in $A_N=261N-66$ scalar
+operations, counting each exponential once. The score dot products use
+$127N$, scaling and softmax use $6N-2$, and value aggregation uses
+$64(2N-1)$. Let $S_N$ be the sum of feasible per-table minima with $b=26$
+and $b\lambda+\max(0,\log_2(J/\lambda)-1)\le512$. For row tolerance
+$\varepsilon=10^{-3}$ the schedule takes the smallest odd length at least
+$\operatorname{acosh}(4/\varepsilon)/\operatorname{atanh}(a_*)$. Its input
+amplitude bound $a_*\le(1-\varepsilon/4)/2$ makes this length at least 17.
+Each step uses at least two signals and a control charge of $14b$. The
+loader floor per preparation is $C_N=17(2S_N+14\cdot26)$.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Per-row work under the fixed schedule at width 64. Every
+entry was recomputed independently from the formulas in the text
+(Phase~15C).}\label{tab:loader}
+\small
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+$N$ & $S_N$ (CCX) & $C_N$ (CCX) & $A_N$ (scalar) & $435 C_N/A_N$\\
+\midrule
+256 & 8,188 & 284,580 & 66,750 & 1,855\\
+512 & 12,860 & 443,428 & 133,566 & 1,444\\
+1,024 & 21,468 & 736,100 & 267,198 & 1,198\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+If each draw requires a fresh preparation, the loader alone exhausts the
+scan budget whenever $w_{\rm CCX}/\bar w\ge A_N/(K C_N)$, where $\bar w$ is
+the average scalar price. At $K=435$, a ratio of at least
+$8.35\times10^{-4}$ suffices at all three lengths. The comparison is conditional on this
+lookup schedule and independent preparations. For example, at $N=1024$
+a single preparation requires at least 736,100 CCX, whereas the scan
+uses 267,198 scalar operations. Their ratio of 2.76 compares counts in
+different units. Quantum mean estimation~\cite{montanaro} would require
+a separate analysis of the output dimension, accuracy and oracle calls.
+
+\subsection{What does a score range tell us about queries?}\label{sec:crossover}
+Proposition~2 in Appendix~\ref{app:queries} fixes vector error at $1/8$
+and success probability at $2/3$. With an ideal record oracle and a
+public interval of width $R$, the worst-case query counts scale as
+$\Theta(M)$ and $\Theta(\sqrt M)$ for randomized classical and quantum
+algorithms, where $M=\min\{N,e^R\}$. The measured range of a specific row
+is available only after inspecting its scores. We use it here as a
+diagnostic on the 32 long articles of Section~\ref{sec:equal}.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Observed score ranges and the corresponding values of $M$. ``Share'' is the
+fraction of heads with $M=n$ at native scale. The last column is the
+largest $M$ under the unit-vector rule $q^\top k_i/n$.}
+\label{tab:range}\small
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}lrrrr@{}}
+\toprule
+Model & $n$ & Median native $R$ & Share with $M=n$ & Normalized max $M$\\
+\midrule
+Pythia-160M & 64 & 14.8 & 99.8\% & 1.012\\
+Pythia-160M & 1,024 & 30.9 & 100\% & 1.001\\
+OPT-125M & 64 & 9.8 & 96.4\% & 1.026\\
+OPT-125M & 1,024 & 20.0 & 95.2\% & 1.002\\
+SmolLM2-135M & 64 & 11.1 & 98.7\% & 1.023\\
+SmolLM2-135M & 1,024 & 17.7 & 98.5\% & 1.002\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+For the unit-vector rule the public range bound $2/n$ already
+implies constant query complexity on both sides. Most native rows
+have $R\ge\log n$. For an interval that wide, the worst-case bounds
+permit a quadratic query separation. The measured range alone cannot
+establish that a particular row is hard.
+
+\paragraph{Sensitivity to the oracle price.}
+Table~\ref{tab:cross} illustrates the dependence on assumptions about
+coherent access. For $M=N$, the calculation assigns $K$ draws a quantum
+work proxy $K(2\lceil 2\sqrt N\rceil-1)c\tau$, where $c$ counts CCX
+per oracle call and $\tau$ prices a CCX in classical scalar operations.
+It compares this with $\min\{A_N,K(129N+64)\}$, using $N$ proposals
+per draw as a worst-case proxy for rejection sampling with a known
+maximum. The quantum expression assigns each draw the call cap for one
+attempt. It omits retries and maximum finding. The classical proxy
+can overstate the number of proposals if many scores are near the maximum.
+These conventions provide a sensitivity calculation, with no matched
+accuracy guarantee for $K=1$ or $435$.
+
+We set $\tau=4\times10^{14}/f_T$, where $f_T$ is the assumed logical
+T rate per second. This prices a CCX at four T gates and assumes
+$10^{14}$ classical scalar operations per second. The 43,264-CCX
+scenario uses $64\cdot26^2$ as a simple multiplication budget.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{First power of two at which the quantum work proxy
+falls below the classical proxy in the free-QRAM scenario ($M=N$).
+These are projections under the stated prices.}\label{tab:cross}\small
+\begin{tabular*}{.8\linewidth}{@{\extracolsep{\fill}}rrrr@{}}
+\toprule
+CCX per call & T rate (s$^{-1}$) & $K=1$ & $K=435$\\
+\midrule
+100 & $10^{11}$ & $2^{28}$ & $2^{43}$\\
+1,000 & $10^{8}$ & $2^{54}$ & $2^{70}$\\
+43,264 & $10^{11}$ & $2^{45}$ & $2^{61}$\\
+43,264 & $10^{6}$ & $2^{78}$ & $2^{94}$\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+The earliest crossing in this grid, $2^{28}$, assumes one draw,
+a 100-CCX oracle and $10^{11}$ logical T gates per second. At the
+same prices, $435$ draws move it to $2^{43}$. These thresholds depend
+on the proxies, including the assumption of free coherent memory
+access~\cite{crit}. They place no lower bound on other implementations.
+
+\section{Can a decoder return the same token on time?}\label{sec:token}
+This section reports a separate study by one of us (Z.N.). Its logs and
+replication files were not available to the other authors when this draft
+was prepared. We reproduced the time arithmetic. The measured CPU times, agreement
+counts and resampling intervals remain unverified. We exclude this study
+from the evidence for the main conclusions.
+
+The study has no initial cache. A synthetic decoder processes 128 tokens
+and returns its first greedy prediction. The decoder has 12 layers, width
+768, 12 heads and a vocabulary of 50,257. Gaussian weights and random token
+IDs let us study readout error without attributing language ability to the
+model. We reconstruct every intermediate hidden row and only the last row
+of the final layer. This requires $11(128)+1=1,409$ real vectors. For each
+vector, one histogram estimates magnitudes and another estimates
+signs~\cite{klp}. Each stage uses $m$ state preparations. The reconstructed
+vectors enter the next layer. The budget $m$ is different from the number
+of sampled values $K$ in Table~\ref{tab:k435}.
+
+A NumPy FP32 implementation was timed on an Intel Xeon Platinum 8573C using
+four OpenBLAS threads and resident weights. After two warm-ups the median
+of nine runs on one prompt was 183.30 ms (interquartile range 181.45 to
+191.96 ms). For the quantum projection, assume 1,000 parallel devices and
+one microsecond per complete sample, including preparation and reset.
+Assume no other cost. With a barrier after each stage and layer, the time
+in microseconds is
+\[
+ 2\left(11\left\lceil128m/1000\right\rceil+\left\lceil m/1000\right\rceil\right).
+\]
+The largest budget within the measured median is 65,039.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\captionof{table}{Simulated agreement with the noiseless decoder on 25
+prompts for each of four weight sets (collaborator's study, not
+independently replicated). The time column is a projection. Intervals
+resample prompts within weight sets.}\label{tab:readout}
+\small
+\begin{tabular*}{.95\linewidth}{@{\extracolsep{\fill}}rrrr@{}}
+\toprule
+$m$ per stage & Projected ms & Matches / 100 & 95\% interval\\
+\midrule
+23,918 & 67.41 & 54 & 44--63\%\\
+65,039 & 183.28 & 76 & 67--84\%\\
+265,752 & 748.91 & 87 & 80--93\%\\
+2,391,765 & 6,740.00 & 98 & 95--100\%\\
+\bottomrule
+\end{tabular*}
+\end{minipage}
+\end{center}
+
+No tested budget met both the CPU deadline and the illustrative 95\%
+agreement target. At the deadline, a rule that always chose each weight
+set's most common reference token would have matched 75 of 100 cases.
+This diagnostic uses the test labels. Its proximity to 76 matches shows
+why overall agreement needs context. The study does not measure a quantum
+device or establish a minimum copy count. The projection assumes a one-microsecond sample without deriving that time
+from a compiled circuit.
+\section{Discussion}\label{sec:limits}
+\paragraph{Which model does the approximation reproduce?}
+In the global encoding, reducing the score range places every head
+near its mean. The direction of the remaining error matters.
+A mean can represent a count, whereas retrieving a value requires
+information about its association with a key. The training results
+in Table~\ref{tab:train} separate those tasks. The frozen experiments
+address a different question. On Qwen and Gemma the projected models
+and their linear approximations agreed on all 512 greedy choices
+per model at 4,096 tokens, even as projection increased mean loss by
+9.85 and 4.25 nats. An approximation can faithfully preserve the
+errors introduced by normalization.
+
+\paragraph{When does the residual matter?}
+The aligned decoder with a learned gain recovered 86.72\% recall at
+length 256. A linear approximation retained 86.67\%. The difference
+between the worst-case guarantee in Theorem~1 and this empirical result
+shows why an example requiring a quadratic term cannot establish how
+often that term helps. Under equal memory, the quadratic family passed
+both comparisons in some settings with either form of key access.
+At native scale the cache baseline won throughout the comparable grid.
+
+\paragraph{Scope of the resource comparison.}
+A bound on the number of ideal queries leaves open how much each query
+costs. The fixed lookup schedule and a classical vector output give an
+explicit sufficient condition for the loader alone to exhaust the scan
+budget. Reusing coherent data, changing the lookup circuit or passing a
+quantum state to a subsequent quantum operation changes the comparison.
+Table~\ref{tab:cross} illustrates how strongly an estimated crossover
+depends on the price model. No quantum hardware was used.
+
+\paragraph{Limits of the evidence.}
+The equal-memory study uses three small checkpoints, one corpus and the
+last query of each window, up to 1,024 tokens. Its precision extension
+and effect-size cutoff were exploratory. The larger checkpoints provide
+separate evidence on prediction under rescaling. Their experiments did
+not compare compressed caches at equal memory. Proposition~3 concerns
+one message with free keys. At width 64 and $L=3$ its stated lower-bound
+threshold is 191,620 tokens, far beyond the memory study. The constants
+therefore preclude using it to estimate the memory in those experiments.
+
+\paragraph{Conclusion.}
+For the encoding studied here, the normalization that simplifies
+attention also makes a classical approximation accurate. Whether the
+result is useful depends on the prediction task. At native scale,
+low-order summaries lost to the tested cache baselines, and the cost of
+explicit data access constrained the quantum implementation. A comparison
+of other designs should specify the target distribution, the information
+available to each algorithm and the form in which the result is needed.
+\clearpage
+\section*{Data and reproducibility}
+The \href{https://github.com/PhillipKerger/quantum-transformer-qre/tree/ee49364b1fc17de7203bb9aeb772f0a43b41887d}{GPU experiment archive}
+contains the training protocols, per-seed tables and generation estimates.
+The \href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/fa0df1ead0b1e6667f31a0cdea3552238b8ca6f2}{attention and resource archive}
+contains the analytical checks, frozen replay, circuit counts and
+article resampling code. Appendix~\ref{app:methods} maps the studies
+to the relevant directories. The
+\href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/phase15-v4/Phase15B}{revised analysis}
+includes the fixed layout check and a script for Table~\ref{tab:equal}.
+The activation tensors can be regenerated from the listed checkpoints
+and article indices. The raw records for Table~\ref{tab:readout}
+were unavailable at the time of this draft.
+\begingroup\small\raggedright\begin{thebibliography}{99}\setlength{\itemsep}{4pt}
+\bibitem{guo} Guo et al. \href{https://arxiv.org/abs/2402.16714v3}{Quantum Transformer: Accelerating model inference via quantum linear algebra}. \emph{arXiv:2402.16714v3} (2025).
+\bibitem{vision} Cherrat et al. \href{https://doi.org/10.22331/q-2024-02-22-1265}{Quantum Vision Transformers}. \emph{Quantum} (2024).
+\bibitem{song} Song et al. \href{https://arxiv.org/abs/2602.00874}{Sublinear Time Quantum Algorithm for Attention Approximation}. \emph{ICLR} (2026).
+\bibitem{li} Li. \href{https://arxiv.org/abs/2612.38629}{Quantum Search-Assisted Sampled Attention: Paid Classical Access, Batched Coherent Evaluation, and Complexity Bounds}. \emph{arXiv:2612.38629} (2026).
+\bibitem{hahn} Hahn. \href{https://doi.org/10.1162/tacl_a_00306}{Theoretical Limitations of Self-Attention in Neural Sequence Models}. \emph{TACL} (2020).
+\bibitem{merrill} Merrill et al. \href{https://doi.org/10.1162/tacl_a_00493}{Saturated Transformers are Constant-Depth Threshold Circuits}. \emph{TACL} (2022).
+\bibitem{hard} Pérez et al. \href{https://jmlr.org/papers/v22/20-302.html}{Attention is Turing-Complete}. \emph{JMLR} (2021).
+\bibitem{lost} Liu et al. \href{https://doi.org/10.1162/tacl_a_00638}{Lost in the Middle: How Language Models Use Long Contexts}. \emph{TACL} (2024).
+\bibitem{linear} Katharopoulos et al. \href{https://arxiv.org/abs/2006.16236}{Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention}. \emph{ICML} (2020).
+\bibitem{vitality} Dass et al. \href{https://arxiv.org/abs/2211.05109}{ViTALiTy: Unifying Low-rank and Sparse Approximation for Vision Transformer Acceleration with a Linear Taylor Attention}. \emph{arXiv:2211.05109} (2022).
+\bibitem{shift} Nauen et al. \href{https://arxiv.org/abs/2403.02920}{TaylorShift: Shifting the Complexity of Self-Attention from Squared to Linear (and Back) using Taylor-Softmax}. \emph{arXiv:2403.02920} (2024).
+\bibitem{expand} Huang. \href{https://arxiv.org/abs/2610.20637}{Expanding Attention: A Taylor-Series Route to Linear-Time Transformers with a Fixed Number of Recurrent States}. \emph{arXiv:2610.20637} (2026).
+\bibitem{alman} Alman and Song. \href{https://arxiv.org/abs/2302.13214}{Fast Attention Requires Bounded Entries}. \emph{NeurIPS} (2023).
+\bibitem{chen} Chen et al. \href{https://arxiv.org/abs/2606.07205}{Towards Tight Bounds for Streaming Attention}. \emph{arXiv:2606.07205} (2026).
+\bibitem{match} Zweiger et al. \href{https://proceedings.mlr.press/v306/zweiger26a.html}{Fast KV Compaction via Attention Matching}. \emph{ICML} (2026).
+\bibitem{widths} DeVore, Howard and Micchelli. \href{https://doi.org/10.1007/BF01171759}{Optimal nonlinear approximation}. \emph{Manuscripta Mathematica} (1989).
+\bibitem{stable} Cohen et al. \href{https://doi.org/10.1007/s10208-021-09494-z}{Optimal Stable Nonlinear Approximation}. \emph{Foundations of Computational Mathematics} (2022).
+\bibitem{sets} Wagstaff et al. \href{https://jmlr.org/papers/v23/21-0730.html}{Universal Approximation of Functions on Sets}. \emph{JMLR} (2022).
+\bibitem{he} He and Yu. \href{https://arxiv.org/abs/2611.38381}{Append-Observational Geometry and Nonlinear Widths of Softmax Attention States}. \emph{arXiv:2611.38381} (2026).
+\bibitem{horizon} He and Yu. \href{https://arxiv.org/abs/2612.10650}{Finite-Horizon Observability and Streaming Complexity of Softmax Attention}. \emph{arXiv:2612.10650} (2026).
+\bibitem{flat} Barthelmé and Usevich. \href{https://doi.org/10.1137/19M129677X}{Spectral Properties of Kernel Matrices in the Flat Limit}. \emph{SIAM Journal on Matrix Analysis and Applications} (2021).
+\bibitem{qml} Biamonte et al. \href{https://doi.org/10.1038/nature23474}{Quantum machine learning}. \emph{Nature} (2017).
+\bibitem{hhl} Harrow et al. \href{https://doi.org/10.1103/PhysRevLett.103.150502}{Quantum Algorithm for Linear Systems of Equations}. \emph{Physical Review Letters} (2009).
+\bibitem{tang} Tang. \href{https://doi.org/10.1103/PhysRevLett.127.060503}{Quantum Principal Component Analysis Only Achieves an Exponential Speedup Because of Its State Preparation Assumptions}. \emph{Physical Review Letters} (2021).
+\bibitem{practice} Arrazola et al. \href{https://doi.org/10.22331/q-2020-08-13-307}{Quantum-inspired algorithms in practice}. \emph{Quantum} (2020).
+\bibitem{power} Huang et al. \href{https://doi.org/10.1038/s41467-021-22539-9}{Power of data in quantum machine learning}. \emph{Nature Communications} (2021).
+\bibitem{qram} Giovannetti et al. \href{https://doi.org/10.1103/PhysRevLett.100.160501}{Quantum Random Access Memory}. \emph{Physical Review Letters} (2008).
+\bibitem{hann} Hann et al. \href{https://doi.org/10.1103/PRXQuantum.2.020311}{Resilience of Quantum Random Access Memory to Generic Noise}. \emph{PRX Quantum} (2021).
+\bibitem{crit} Jaques and Rattew. \href{https://doi.org/10.22331/q-2025-12-02-1922}{QRAM: A Survey and Critique}. \emph{Quantum} (2025).
+\bibitem{qsp} Low and Chuang. \href{https://doi.org/10.1103/PhysRevLett.118.010501}{Optimal Hamiltonian Simulation by Quantum Signal Processing}. \emph{Physical Review Letters} (2017).
+\bibitem{qubit} Low and Chuang. \href{https://doi.org/10.22331/q-2019-07-12-163}{Hamiltonian Simulation by Qubitization}. \emph{Quantum} (2019).
+\bibitem{unify} Martyn et al. \href{https://doi.org/10.1103/PRXQuantum.2.040203}{Grand Unification of Quantum Algorithms}. \emph{PRX Quantum} (2021).
+\bibitem{direct} Plesch and Brukner. \href{https://doi.org/10.1103/PhysRevA.83.032302}{Quantum-state preparation with universal gate decompositions}. \emph{Physical Review A} (2011).
+\bibitem{low} Low et al. \href{https://doi.org/10.22331/q-2024-06-17-1375}{Trading T gates for dirty qubits in state preparation and unitary synthesis}. \emph{Quantum} (2024).
+\bibitem{yuan} Yuan and Zhang. \href{https://doi.org/10.22331/q-2023-03-20-956}{Optimal (controlled) quantum state preparation and improved unitary synthesis by quantum circuits with any number of ancillary qubits}. \emph{Quantum} (2023).
+\bibitem{bausch} Bausch. \href{https://doi.org/10.22331/q-2022-08-04-773}{Fast Black-Box Quantum State Preparation}. \emph{Quantum} (2022).
+\bibitem{piece} O'Brien and Sünderhauf. \href{https://doi.org/10.22331/q-2025-07-03-1786}{Quantum state preparation via piecewise QSVT}. \emph{Quantum} (2025).
+\bibitem{duerr} Dürr and Høyer. \href{https://arxiv.org/abs/quant-ph/9607014}{A Quantum Algorithm for Finding the Minimum}. \emph{arXiv:quant-ph/9607014} (1996).
+\bibitem{boyer} Boyer et al. \href{https://arxiv.org/abs/quant-ph/9605034}{Tight Bounds on Quantum Searching}. \emph{Fortschritte der Physik} (1998).
+\bibitem{amplify} Brassard et al. \href{https://arxiv.org/abs/quant-ph/0005055}{Quantum Amplitude Amplification and Estimation}. \emph{arXiv:quant-ph/0005055} (2000).
+\bibitem{klp} Kerenidis et al. \href{https://arxiv.org/abs/1911.01117}{Quantum Algorithms for Deep Convolutional Neural Networks}. \emph{arXiv:1911.01117} (2019).
+\bibitem{haah} Haah et al. \href{https://doi.org/10.1109/TIT.2017.2719044}{Sample-Optimal Tomography of Quantum States}. \emph{IEEE Transactions on Information Theory} (2017).
+\bibitem{shadow} Huang et al. \href{https://doi.org/10.1038/s41567-020-0932-7}{Predicting many properties of a quantum system from very few measurements}. \emph{Nature Physics} (2020).
+\bibitem{cross} Babbush et al. \href{https://doi.org/10.1103/PRXQuantum.2.010103}{Focus beyond Quadratic Speedups for Error-Corrected Quantum Advantage}. \emph{PRX Quantum} (2021).
+\bibitem{kt} Kolmogorov and Tikhomirov. $\varepsilon$-entropy and $\varepsilon$-capacity of sets in function spaces. \emph{Uspekhi Matematicheskikh Nauk} 14(2):3--86 (1959).
+\bibitem{yao} Yao. Probabilistic computations: Toward a unified measure of complexity. \emph{18th Annual Symposium on Foundations of Computer Science}, 222--227 (1977).
+\bibitem{sanford} Sanford, Hsu and Telgarsky. \href{https://arxiv.org/abs/2306.02896}{Representational Strengths and Limitations of Transformers}. \emph{NeurIPS} (2023).
+\bibitem{harisonak} Haris and Onak. \href{https://proceedings.mlr.press/v291/haris25a.html}{Compression Barriers in Autoregressive Transformers}. \emph{Proceedings of the 38th Conference on Learning Theory}, PMLR 291:2757--2785 (2025).
+\bibitem{kivi} Liu et al. \href{https://proceedings.mlr.press/v235/liu24bz.html}{KIVI: A Tuning-Free Asymmetric 2bit Quantization for KV Cache}. \emph{ICML}, PMLR 235:32332--32344 (2024).
+\bibitem{streaming} Xiao et al. \href{https://arxiv.org/abs/2309.17453}{Efficient Streaming Language Models with Attention Sinks}. \emph{ICLR} (2024).
+\bibitem{qsvt} Gily\'en, Su, Low and Wiebe. \href{https://doi.org/10.1145/3313276.3316366}{Quantum singular value transformation and beyond: exponential improvements for quantum matrix arithmetics}. \emph{STOC} (2019).
+\bibitem{babbush} Babbush et al. \href{https://arxiv.org/abs/1805.03662}{Encoding Electronic Spectra in Quantum Circuits with Linear T Complexity}. \emph{Physical Review X} 8, 041015 (2018).
+\bibitem{grover} Grover and Rudolph. \href{https://arxiv.org/abs/quant-ph/0208112}{Creating superpositions that correspond to efficiently integrable probability distributions}. \emph{arXiv:quant-ph/0208112} (2002).
+\bibitem{montanaro} Montanaro. \href{https://doi.org/10.1098/rspa.2015.0301}{Quantum speedup of Monte Carlo methods}. \emph{Proceedings of the Royal Society A} (2015).
+\bibitem{aaronson} Aaronson. \href{https://doi.org/10.1038/nphys3272}{Read the fine print}. \emph{Nature Physics} 11:291--293 (2015).
+\bibitem{litinski} Litinski. \href{https://arxiv.org/abs/1905.06903}{Magic State Distillation: Not as Costly as You Think}. \emph{Quantum} 3, 205 (2019).
+\end{thebibliography}\endgroup
+\appendix
+\clearpage
+\section{Two inputs with the same moments}\label{app:pair}
+Here we prove Theorem 1. The construction uses scalar keys and
+values and a final query token. It works for every sufficiently
+large length, including lengths that are not powers of two.
+\paragraph{Proof.}
+The upper bound follows from (\ref{eq:p13}) by contracting $H_j$
+against $x^{\otimes j}$ and forming the denominator from the keys.
+For the converse put $s=d+1$, $m=\lfloor(n-1)/2^s\rfloor$ and
+$c=1/\sqrt3$. For each $j=0,\ldots,s$, use $m\binom{s}{j}$
+rows with key $k_j=c(2j-s)/s$ and value
+$v_j=\sigma c(-1)^{s-j}$, with one common sign $\sigma=\pm1$.
+Pad with zero keys and values, reserving the last row for a unit
+query. Memory inputs are $(0,k_j,v_j,\sqrt{1-k_j^2-v_j^2})$,
+padding inputs are $(0,0,0,1)$, and the query is $(1,0,0,0)$.
+Coordinate projections give query, key and value, with common
+operator scale one. Global input loading yields scores $k_j/n$.
+
+The alternating binomial sum annihilates every polynomial of degree
+below $s$ by the $s$th finite difference identity. Thus $H_0$ through
+$H_d$ vanish for both signs, including the value mean. The partition
+sum $Z$ is identical and $Z/n\to1$. The binomial theorem gives
+\[
+ F_\sigma=\sigma g_n\frac{mc\,e^{-c/n}}{Z}
+       \left(e^{2c/(sn)}-1\right)^s,
+ \qquad
+ \lim_{n\to\infty}\frac{|F_\sigma|n^s}{g_n}
+ =c(c/s)^s>0.
+\]
+Identical observations force a common output distribution. Averaging
+the two absolute errors costs at least $|F_+|$ by the triangle
+inequality. The larger risk is at least this average. $\square$
+
+For $d=1$, memory keys are $-c,0,c$ with relative counts $1:2:1$.
+There are also zero-valued padding and query rows. With gain $n^2$
+the limiting magnitude is $1/(12\sqrt{3})$. The linear rule returns
+zero. Squaring the keys distinguishes the signs. The symmetry also
+cancels the odd powers in the numerator, so the quadratic error
+in Figure~\ref{fig:comparison} decays faster than the worst-case rate.
+
+\paragraph{Numerical checks.}
+We evaluated the alternating sums as integers before scaling
+for $d=0,\ldots,6$ at lengths 257, 1,024 and 8,193. Every required
+moment vanished. Evaluating both expressions for the exponential
+sum with 90 decimal digits gave relative discrepancy below
+$10^{-45}$ on all 21 examples. High precision matters here because
+the alternating terms can nearly cancel.
+
+\section{Proof of the continuous summary bound}\label{app:continuous}
+The upper bound appears in Theorem 2. Put $s=d+1$ and
+$D=\binom{h+s}{s}$. We first choose $D$ points $x_1,\ldots,x_D$
+in the Euclidean unit ball. Use the lattice
+\[
+ \{a/s:a\in\mathbb Z_{\ge0}^h,\ \textstyle\sum_j a_j\le s\}.
+\]
+The square matrix $U_{i,\beta}=x_i^\beta/\sqrt{\beta!}$,
+$|\beta|\le s$, is invertible. Indeed, replace the monomials by
+$\prod_j\binom{s x_j}{\beta_j}$ and order by total degree.
+Evaluation at $a/s$ vanishes unless $\beta_j\le a_j$ for every
+coordinate. The matrix is triangular with unit diagonal. This
+polynomial basis is an invertible change of the monomial basis.
+
+\paragraph{Separation.}
+For the $D$ possible queries $x_i$ define
+$E_{ij}=\exp(x_i^\top x_j/n)$. Each term in the power series
+is a positive semidefinite Gram matrix. Keeping degrees zero
+through $s$ gives
+\[
+ E\succeq U\,{\rm diag}(n^{-|\beta|})U^\top
+ \succeq n^{-s}UU^\top,\qquad
+ \lambda_{\min}(E)\ge n^{-s}\sigma_{\min}(U)^2 .
+\]
+The last factor is positive and independent of $n$. It may be
+small for large $h$ or $s$.
+
+\paragraph{Collision.}
+Repeat each key $x_j$ exactly $r=\lfloor n/D\rfloor$ times and
+pad with zero keys and values. Assign its copies the same value
+$Y_j\in\mathbb R^p$. Restrict $Y$ to $\sum_jY_j=0$ and
+$\|Y\|_F=1$. Every value has norm at most one. This is a sphere
+of dimension $p(D-1)-1\ge m$. By the Borsuk--Ulam theorem, a
+continuous map from this sphere into $\mathbb R^m$ identifies
+some $Y$ and $-Y$. Their value means are zero and their keys agree.
+
+Since $\|EY\|_F\ge n^{-s}\sigma_{\min}(U)^2$, at least one row
+has norm at least this quantity divided by $\sqrt D$. At that
+query the two true outputs are opposite. Each has norm at least
+\[
+ \frac{g_n r}{n e^{1/n}\sqrt D}\, n^{-s}\sigma_{\min}(U)^2 .
+\]
+Here $ne^{1/n}$ bounds the softmax denominator. The decoder
+receives the same summary and query in both cases. It therefore
+incurs at least this error on one of them. Since $r/n\to1/D$,
+this proves the lower bound. \hfill$\square$
+\section{Ideal row queries}\label{app:queries}
+This comparison counts calls to ideal oracles. At fixed score
+range both query costs are constant. The circuit in Table~\ref{tab:loader} pays to implement access. Here the task is to estimate the ordinary weighted sum.
+Let $N\ge1$, $z_i\in[L,U]$, $\|v_i\|_2\le1$, and
+\[
+  \mu=\frac{\sum_i e^{z_i}v_i}{\sum_i e^{z_i}},\qquad
+  R=U-L,\qquad M=\min\{N,e^R\}.
+\]
+The interval is public. A query returns the finite encoding of one pair
+$(z_i,v_i)$ or applies the reversible XOR oracle for the same record.
+We count inverse calls and allow free arithmetic. The algorithm receives
+no data-dependent advice. The endpoints are representable.
+
+\paragraph{Proposition 2.}
+For a classical vector output with Euclidean error at most $1/8$ and
+success probability at least $2/3$ on each input, the worst-case randomized
+and quantum query complexities are $\Theta(M)$ and $\Theta(\sqrt M)$.
+
+\paragraph{Upper bounds.}
+Given $B\ge\max_i z_i$, accept a uniform index with probability $e^{z_i-B}$.
+Success has probability $a=\sum_i e^{z_i}/(Ne^B)$ and yields the desired
+softmax law. For $s=1024$ independent successes the sample mean has
+mean squared error at most $1/s$, so its error exceeds $1/16$ with
+probability at most $1/4$. If $e^R\le N$, using $B=U$ gives $a\ge1/M$.
+The classical procedure caps its attempts at $\lceil32sM\rceil$, with
+failure probability at most $1/32$ by Markov's inequality. For $e^R>N$
+it scans the input.
+
+In the quantum case, when $e^R>N$ use maximum finding
+\cite{duerr} to set $B=\max_i z_i$
+with failure probability at most $1/64$ in $O(\sqrt N)$ queries.
+Clip the acceptance probability to one on every branch.
+Conditional on a correct bound we again have $a\ge1/M$.
+Let $D=\lceil2\sqrt M\rceil$ and $\sin^2\theta=a$.
+In each attempt use direct measurement with probability $1/2$.
+Otherwise apply a uniformly random number of amplification iterations
+from $0$ to $D-1$ before measurement
+\cite{boyer,amplify}.
+For $a\ge1/2$ the direct branch contributes at least $1/4$ to success.
+For $a<1/2$ the amplified branch has conditional success probability
+\[
+ \frac{1}{D}\sum_{j=0}^{D-1}\sin^2((2j+1)\theta)
+ =\frac12-\frac{\sin(4D\theta)}{4D\sin(2\theta)}
+ \ge \frac12-\frac{1}{8\sqrt2}.
+\]
+The direction of the accepted component is unchanged. Each fresh attempt
+succeeds with probability at least $1/5$ and costs at most $2D-1$ calls.
+A cap of $160s$ attempts adds failure probability at most $1/32$.
+For encoded data, allow $1/16$ for rounding the returned vector and
+$1/64$ total variation for circuit approximation. The latter follows
+by approximating each of $H$ unitary steps to operator error at most
+$1/(64H)$ and telescoping. The total failure probability is at most
+$1/4+1/32+2/64<1/3$.
+
+\paragraph{Lower bounds.}
+Distinguish the empty set from a uniformly hidden set $S$ of
+$m=\lceil Ne^{-R}\rceil$ positions. For membership bits $x_i$ set
+$z_i=L+Rx_i$ and $v_i=x_i e_1$. The first coordinate is zero in the
+empty case and $me^R/(N-m+me^R)\ge1/2$ otherwise. Threshold the
+estimate at $1/4$. Coupling on the empty transcript bounds the classical
+decision gap by $Tm/N$ for $T$ calls. For quantum algorithms, let
+$w_t(S)$ be the probability mass on $S$ before call $t$ on the empty input.
+Purify the computation and telescope the oracle differences.
+The expected final vector distance is at most
+$2\sum_t\mathbb{E}_S\sqrt{w_t(S)}\le2T\sqrt{m/N}$.
+Each decision gap is at least $1/3$ and cannot exceed this vector
+distance for its instance. Thus the classical and quantum lower bounds
+are $N/(3m)$ and $\sqrt{N/m}/6$, respectively.
+Since $M/2\le N/m\le M$, the orders match. \hfill$\square$
+
+\normalsize
+\section{Experimental details and checks}\label{app:methods}
+\paragraph{Training.}
+The GPU archive uses an RTX 5090. Table~\ref{tab:train} uses \texttt{guo\_5090}.
+We used FP32 training, AdamW with coefficients 0.9 and 0.95,
+weight decay 0.1, gradient clipping at one, and a learning rate
+that rose to 0.001 in 60 steps and fell to 0.0001 on a cosine
+schedule. The first key and query maps read disjoint coordinate
+groups containing the same key code. The readout uses the last
+row. A full specification of input construction appears in the
+archived protocol.
+
+Tables~\ref{tab:ssgain} and~\ref{tab:lm} use \texttt{boundary\_5090}. The modified recall model
+uses three layers, width 128, four heads and batches of 64 sequences.
+It computes the signed difference using the exponential minus one
+to avoid subtracting two rounded averages. Training used mixed
+precision with FP32 reductions. A separate FP32 training run
+for the amplified rule reached 86.49\% aligned recall on average.
+The language runs used 6,144 updates with 64 sequences of length
+256 per update. The article intervals keep the three fitted seeds
+fixed. They omit variation from training new models.
+
+\paragraph{Frozen evaluation.}
+Table~\ref{tab:frozen} combines the \texttt{Phase13} news replay and the
+\texttt{qwen\_5090} and \texttt{gemma\_5090} book studies.
+The news replay uses dense polynomial weights in FP64 on FP32
+activations, then converts normalized weights to FP32 for value
+aggregation. We checked Lemma 1 on 17,856 final-position heads
+along projected trajectories. All passed with tolerance $10^{-13}$.
+The news articles come from earlier experiments. These are descriptive
+comparisons. Book targets differ across tokenizers. Table~\ref{tab:rollout} uses
+\texttt{rollout\_5090} with the same pair of passages moving together
+on each book resample.
+
+\paragraph{Resource estimates.}
+The first three rows of Table~\ref{tab:k435} use the Phase~12 validation
+set. The fourth comes from the Qwen GPU experiment. We use the Phase~11D
+lookup schedule for Table~\ref{tab:loader}.
+
+Z.N. simulated multinomial counts for Table~\ref{tab:readout}.
+The other authors did not have access to the logs. For a unit row $x$,
+the first stage samples $x_i^2$ and sets $a_i=\sqrt{n_i/m}$ from
+count $n_i$. The second stage samples $(x_i\pm a_i)^2/4$. We use
+the positive sign if the plus count exceeds $0.4n_i$. The three
+precision budgets use $m=\lceil36\log(768)/\delta^2\rceil$ for
+$\delta=0.1,0.03,0.01$. The CPU deadline determines the fourth. We used 12 heads,
+a feed-forward width of 3,072, centered unit rows and dot products
+divided by 128 times the largest squared Frobenius norm of the head
+projections in that layer.
+The readout simulation assumes controlled preparation with a
+consistent phase. Its execution time never enters the projection.
+\section{A separate score sweep on two frozen models}
+We compare three next-token distributions on the same prefix.
+$P_1$ uses native scores, $P_0$ replaces attention by the visible
+mean, and $P_t$ multiplies native scores by $t$ before softmax.
+For observed token $y$, define
+\[
+ D_0(t)=\tfrac12\sum_x|P_t(x)-P_0(x)|,\qquad
+ \loss(t)=\log P_1(y)-\log P_t(y).
+\]
+Small $D_0$ indicates that the mean reproduces the modified model.
+Positive $\loss$ means the modification assigned less probability to
+the observed token. The two quantities use different references.
+
+We evaluated frozen DistilGPT2 and GPT-2 Small on one target from
+each of 20 WikiText-2 articles with 256 tokens of context. We first
+replaced both loading scales by spectral norms. This variant allows
+effective multipliers to vary by head and input, whereas Proposition~1
+uses a global Frobenius input scale. Under spectral scaling, predictive
+TV from mean pooling averaged $0.000151$ and $0.000139$, respectively.
+Each model agreed with its mean-pooling counterpart on all 20 greedy
+choices. Yet mean loss rose from 4.16 to 13.10 nats for DistilGPT2
+and from 3.49 to 11.23 for GPT-2 Small.
+
+\begin{center}
+\begin{minipage}{\linewidth}
+\centering
+\includegraphics[width=\linewidth]{v4_sweep.pdf}
+\captionof{figure}{Paired article means at fixed score multipliers.
+Dashed lines indicate exploratory tolerances of 0.01 TV from the mean
+and 0.10 nat above native loss. The horizontal scale is linear near
+zero and logarithmic above $10^{-3}$.}\label{fig:sweep}
+\end{minipage}
+\end{center}
+
+In the separate fixed-multiplier sweep, DistilGPT2 first came within
+0.10 nat of native loss at $t=0.75$, where its TV from mean pooling
+was 0.871. GPT-2 Small first did so at $t=0.85$, with TV 0.878.
+The largest tested multipliers within 0.01 TV of the mean were
+0.00225 and 0.00200. No tested point satisfied both conditions.
+These thresholds describe a finite grid selected on the same articles.
+They do not exclude intermediate settings or establish a population
+trade-off.
+\section{Proof of Proposition 3}\label{app:bits}
+Set $a=N/n$ and $b=H/n$ as in Section~\ref{sec:bits}. Write $u,w$ for the prefix
+and suffix value means, $A_\beta,B_\beta$ for the prefix and suffix
+averages of $k^\beta$, $C_\beta$ and $D_\beta$ for the averages of
+$k^\beta(v-u)$ over the prefix and $k^\beta(v-w)$ over the suffix,
+$T_\beta=n^{-1}\sum_i k_i^\beta(v_i-\bar v)$ and $Z=n^{-1}\sum_ie^{z_i}$.
+
+\paragraph{Lemma A (expansion).}
+Since $(q^\top k)^j=\sum_{|\beta|=j}(j!/\beta!)q^\beta k^\beta$ and $T_0=0$,
+\[
+ \frac{ZF}{g}=\sum_{1\le|\beta|\le L}\frac{q^\beta T_\beta}{\beta!\,n^{|\beta|}}+r(q),
+ \qquad \|r(q)\|\le\frac{2e^{1/n}}{(L+1)!\,n^{L+1}},
+\]
+using $|e^z-P_L(z)|\le e^{|z|}|z|^{L+1}/(L+1)!$ and $\|v_i-\bar v\|\le2$.
+
+\paragraph{Lemma B (mean decomposition).}
+Writing $v-\bar v=(v-u)+b(u-w)$ on the prefix and $(v-w)-a(u-w)$ on the
+suffix gives $T_\beta=aC_\beta+bD_\beta+ab(A_\beta-B_\beta)(u-w)$. When $H=0$ set the suffix statistics to zero.
+The decoder knows $A_\beta,B_\beta,D_\beta,w$ and $Z$. It lacks $u$ and the
+$C_\beta$.
+
+\paragraph{Upper bound.}
+Quantize each coordinate of $C_\beta$ (weight $\omega=n^{-|\beta|}$) and of
+$u$ (weight $\omega=H/n^2$) on $[-2,2]$ with $2^t$ midpoints. For positive weight choose
+$t=\max\{0,\lceil\log_2(64M\sqrt p\,R\omega)\rceil\}$. At weight zero return zero without sending bits. All coordinates lie
+in $[-2,2]$ because $|k^\beta|\le1$. Each quantized vector then has
+$\omega\|\Delta\|\le1/(32MR)$. Lemma~B, $|A_\beta-B_\beta|\le2$ and
+$bn^{-|\beta|}\le H/n^2$ bound each term's error. Summing over at most $M$
+multi-indices with $|q^\beta|/\beta!\le1$ and multiplying by
+$g/Z\le ge^{1/n}$, quantization costs at most $3e^{1/n}\delta/32$. Since
+$R\le n^L$, the remainder costs at most $2e^{2/n}\delta/((L+1)!\,n)$. The
+total is below $\delta$ for $n\ge n_0$, deterministically and for every query.
+Each of the $p(M+1)$ scalars uses at most $\ell(R\omega)+\log_2(64M\sqrt p)+1$
+bits, which gives $B^*\le W(R)+C_2$.
+
+\paragraph{Lower bound, step 1: a cube of free moments.}
+Let $X_L=\{x/L:x\in\mathbb Z_{\ge0}^h,\ |x|_1\le L\}$, a set of $M+1$
+points in the unit ball that is unisolvent for polynomials of degree at
+most $L$. Split the prefix over these points as evenly as possible. For
+$N\ge2(M+1)$, which $n\ge n_0$ and $H\le n/2$ guarantee, each group
+fraction lies in $[1/(2(M+1)),\,2/(M+1)]$. Give group $x$ one value
+$y_x\in\mathbb R^p$. The map from $(y_x)$ to $(u,C_\beta)$ is a
+Vandermonde-type map times the diagonal of fractions, followed by the
+triangular change $C_\beta=\text{raw}_\beta-A_\beta u$. The fractions range
+over a compact set of positive vectors, so the inverse has norm at most
+$\kappa(h,p,L)$. Hence a cube $Q=[-c_0,c_0]^{p(M+1)}$ of parameters
+$\theta=(u,C)$ is attainable with $\|y_x\|\le1$, $c_0=1/(\kappa\sqrt{p(M+1)})$.
+
+\paragraph{Step 2: tests fixed in advance.}
+Choose $S$ distinct labels $t\in[-1,1]$ with minimum spacing $\sigma$; label
+$t$ sets every suffix pair to $(te_1,0)$. Choose $J$ queries in the unit
+ball such that every $M$ of them make the matrix $(q^\beta)_{1\le|\beta|\le L}$
+invertible, with inverse norms at most $\Gamma$. Such queries exist because
+each $M$-subset determinant is a nonzero polynomial in the query
+coordinates. Take $S=\lceil4/\alpha\rceil$ and $J=\lceil(4/\alpha+2)M\rceil$.
+If at most one label had $M$ successful queries, there would be at most
+$J+(S-1)(M-1)<\alpha SJ/2$ successes. Thus every set of at least $\alpha SJ/2$ tests contains two labels with at
+least $M$ queries each. For $H=0$ one label suffices.
+
+\paragraph{Step 3: rigidity.}
+Fix the tapes. Take two prefixes producing the same message that both
+succeed on the same $M$ probes for each of two distinct suffix labels.
+The keys coincide. The two decoder outputs at any common test therefore
+coincide, so $\|F_\theta-F_{\theta'}\|\le2\delta$. Their denominators
+also agree. Subtracting the expansions in Lemma~A bounds the polynomial
+difference at each such probe by
+\[
+ \frac{2e^{1/n}}{R}+\frac{4e^{1/n}}{(L+1)!\,n^{L+1}}\le\frac{3}{R},
+\]
+using $n\ge6$ and $R\le n^L$. Interpolating gives
+$\|\Delta T_\beta(t)\|\le D n^{|\beta|}/R$ with
+$D=3\Gamma\sqrt M\,L!$. For $H>0$,
+$\Delta T_{e_1}(t)-\Delta T_{e_1}(t')=ab(t'-t)\Delta u$.
+Thus $(H/n^2)\|\Delta u\|\le4D/(\sigma R)$. Substitution into Lemma~B
+gives $n^{-|\beta|}\|\Delta C_\beta\|\le K_0/R$ with
+$K_0=2D+8D/\sigma$, which also bounds the weighted mean difference.
+At $H=0$ fix $u=0$ in the packing and use one label to recover $C_\beta$.
+
+\paragraph{Step 4: packing and Yao's principle.}
+In $Q$ take the product grid $G$ with spacing $2K_0/(R\omega_i)$ in
+coordinate $i$ of positive weight, keeping one point when the spacing exceeds $2c_0$ or the weight vanishes. Then
+$\log_2|G|\ge W(R)-p(M+1)\log_2^+(K_0/c_0)$, and by Step~3 two grid points
+cannot share a message and the common successful probes specified above. Let $\theta$ be uniform
+on $G$ and the test uniform on the $SJ$ tests. Each fixed input succeeds
+with probability at least $\alpha$ over the coins, so by averaging (Yao's
+principle~\cite{yao}) some fixed tape succeeds on at least an $\alpha$
+fraction of pairs. This step is valid because inputs do not depend on the
+coins. Let $f$ be the fraction of grid points passing at least
+$\alpha SJ/2$ tests. Then $\alpha\le f+(1-f)\alpha/2$, hence
+$f\ge\alpha/(2-\alpha)\ge\alpha/2$. On these points the map
+$\theta\mapsto(\text{message},\text{success set})$ is injective. Hence
+$2^B2^{SJ}\ge(\alpha/2)|G|$ and
+$B\ge W(R)-C_1$ with $C_1=p(M+1)\log_2^+(K_0/c_0)+SJ+\log_2(2/\alpha)$.
+\hfill$\square$
+
+Here $\log_2^+(x)=\max(0,\log_2 x)$. We have not bounded $\kappa$ and
+$\Gamma$ numerically. The $j=L$ term in $W(R)$ vanishes under $R\le n^L$.
+\section{Equal-memory protocol}\label{app:equal}
+\paragraph{Activations.}
+We loaded Pythia-160M, OPT-125M and SmolLM2-135M from the Hugging Face hub
+and verified the weight hashes against the values in the capture
+script. We ran causal attention in FP32 and recorded the tensors each
+kernel received, including any rotary transformations and query scaling.
+We recomputed the masked $\operatorname{softmax}(sQK^\top)V$ in FP32.
+The largest absolute discrepancy divided by the maximum absolute
+kernel output in the same layer was below $1.6\times10^{-6}$ across
+192 model--article captures. The offline comparison uses FP64 arithmetic
+on these stored inputs. Its reference is that recomputation.
+
+Two prompt sets come from the CNN/DailyMail 3.0.0 test split. The anchor
+set contains 32 earlier news windows of 256 tokens. We checked the
+article and prefix hashes at the original token offsets and used
+$n=64,128,256$. For the long set we shuffled the article indices with
+seed 15150, excluded the anchors and took the first 32 articles with at
+least 1,024 tokens in all three tokenizers. The windows start at the
+first token, with $n=64,128,256,512,1024$. For length $n$ the state is built from the first
+$n$ keys and values of one KV head, and the query is position $n-1$.
+Causal masking prevents subsequent tokens from entering these queries. On the anchor set our recomputed Phase~14
+quantity $n^2\|\mu-\bar v\|$ under unit vectors matched the Phase~14 table to
+relative error below $10^{-5}$ for OPT and SmolLM2 and $2\times10^{-3}$ for
+Pythia.
+
+\paragraph{Targets and error.}
+Let $e=\widehat\mu-\mu$ and $e_c=(\widehat\mu-\widehat{\bar v})-(\mu-\bar v)$,
+where each method supplies its own mean estimate. The three relative
+errors, in the order used in Table~\ref{tab:equal}, are
+\[
+ r_{\rm native}=\frac{\|e\|}{\|\mu-\bar v\|},\qquad
+ r_{\rm norm}=\frac{\|e\|}{\|\mu\|},\qquad
+ r_{\rm amp}=\frac{\|e_c\|}{\|\mu-\bar v\|}.
+\]
+The native rule uses the recorded vectors and scale. The other two
+use individually normalized vectors and scores $q^\top k_i/n$. For the
+last target the absolute error is $n^2\|e_c\|$. Comparing the numerical
+levels of these three scores directly would mix denominators.
+
+\paragraph{Methods and bit accounting.}
+The fixed layout charges a 32-bit token count and one flag per stored
+block. For a uniform grid of $b$ bits per scalar, rows of length $d$
+carry $bd+2w\lceil d/64\rceil$ bits, where $w=16$ for $b\le10$ and $w=32$
+otherwise. Each group stores a scale and an offset. Floating-point blocks
+use FP16 (or bfloat16 at the same cost) or FP32. Direct KV storage groups
+keys along tokens and values along channels, following KIVI~\cite{kivi}.
+The FP16 payload reference in the figures is $16n(h+p)$ bits, excluding
+metadata. Budget eligibility includes the metadata.
+
+\begin{itemize}
+\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
+\setlength{\itemsep}{1pt}
+\item \emph{First order}: $\bar v$ ($p$) and $M_1=n^{-1}\sum_i(k_i-\bar k)(v_i-\bar v)^\top$
+($hp$). The mean can be omitted for centered targets. Its decoder never reads keys, because the centered linear weights
+sum to $n$.
+\item \emph{Second order, full}: adds $C=n^{-1}\sum_i\phi_2(k_i-\bar k)$ and
+$M_2=n^{-1}\sum_i\phi_2(k_i-\bar k)(v_i-\bar v)^\top$, with
+$\phi_2(a)^\top\phi_2(b)=(a^\top b)^2/2$, $h(h+1)/2$ and $ph(h+1)/2$ scalars.
+\item \emph{Second order, PCA}: the same in the top-$r$ principal subspace of
+the centered keys, plus the basis ($hr$ scalars at 8 bits).
+\item \emph{Direct KV}: quantized keys and values with exact softmax on the
+dequantized cache. \emph{Window}: four sink tokens and a recent
+window~\cite{streaming}, plus the full value mean. \emph{Low rank}: truncated
+SVD of centered keys and values. \emph{Merge}: $k$-means on keys with
+cluster value means and 16-bit counts. \emph{Mean only}.
+\item \emph{Free-key variants}: the decoder reads exact keys, so keys, $C$
+and the PCA basis cost nothing. The direct method stores quantized values, and the second-order
+method stores $M_1,M_2$ without a separate mean. We compare these
+variants only on the centered target. First order is unchanged.
+\end{itemize}
+The configuration grid (bit widths from 2 to 32, ranks, window and cluster
+sizes) was fixed in code before any activation was read, except for one
+extension. After a first look at Pythia we added FP32 blocks, uniform 12- to
+24-bit grids and the free-key variants for selected methods to examine the effect of rounding. This extension was
+run on the long set only, and we report it as exploratory.
+
+\paragraph{Selection and statistics.}
+All 10,602 archived maxima equal the minimum storage required by the
+corresponding layout. The calibration maximum lies between these two
+values, so using it leaves every budget choice unchanged. The revised
+code sets each price from the layout alone and rejects overflow.
+
+At each of 13 budgets $2^{11},\ldots,2^{23}$ bits we choose the lowest
+mean calibration score among feasible configurations within a family.
+The score is the mean of $\log_{10}r$ across query heads and layers for
+one article. The original grid floors $r$ at $10^{-300}$ and the precision
+extension floors it at $10^{-9}$, which includes exact FP32 reconstructions.
+The two floors limit comparisons near machine precision.
+
+For articles 16--31 we use two-sided paired Wilcoxon signed-rank tests
+and 10,000 article bootstrap draws. We adjust across settings within
+each family pair by Benjamini--Hochberg. Restricting free-key tests to
+the centered target changes no decision. The script
+\texttt{audit\_layout.py} reproduces Table~\ref{tab:equal}
+from the archived test scores and paired test results.
+\end{document}

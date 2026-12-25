@@ -1,14 +1,10 @@
-\clearpage
 \subsection{A bit count when new tokens follow the summary}
 \label{sec:bits}
 Theorem~2 counts real coordinates after the final token. Two changes make
 the question closer to a cache. The summary is written in bits, and $H$
-further tokens may arrive after it is written. This subsection restates
-a result from our Phase~14 notes as a supporting proposition. An
-independent referee check (Phase~15A) found it correct and its novelty
-modest. We give the full model in the statement, an explicit length
-threshold and the size of its constants, because the constants decide
-what the result means for real heads.
+further tokens may arrive after it is written. When the prefix is the whole input, centering eliminates its mean.
+A suffix changes the reference mean. We quantify how much information
+about the prefix must remain available at that point.
 
 \paragraph{Model.}
 Fix widths $h,p$. Keys $k_i$ and the query $q$ lie in the unit ball of
@@ -17,8 +13,8 @@ $z_i=q^\top k_i/n$ for the final length $n$. With known gain $g>0$, the
 target is $F(q)=g(\mu-\bar v)$ with $\mu,\bar v$ as in Lemma~1, taken over
 all $n$ positions. An encoder sees the first $N=n-H$ pairs and a random
 tape and writes a message whose length $B$ is fixed in advance by the
-public parameters $(n,H,h,p,g,\delta)$. A decoder sees the message, all
-$n$ keys (\emph{free keys}), the last $H$ values, the query and the tape.
+public parameters $(n,H,h,p,L,g,\delta,\alpha)$. A decoder sees the message, all
+$n$ keys (\emph{free keys}), the last $H$ values and the query. The parties may use shared and private randomness.
 Inputs are chosen before the coins (an oblivious adversary). Computation
 is free. The protocol succeeds if, for every fixed input, the Euclidean
 error is at most $\delta$ with probability at least $\alpha$. Write
@@ -44,19 +40,16 @@ only per input.
 The upper bound quantizes the centered prefix moments
 $C_\beta=N^{-1}\sum_{i\le N}k_i^\beta(v_i-u)$ and the prefix mean $u$, each
 coordinate with a step matched to its weight $n^{-|\beta|}$ or $H/n^2$.
-The weights follow from one identity. With $a=N/n$, $b=H/n$ and suffix
-averages marked by $D_\beta$, $w$ and $B_\beta$,
+The following identity explains the mean term. With $a=N/n$, $b=H/n$ and monomial means $A_\beta,B_\beta$ on the prefix and suffix, let $w,D_\beta$ be the suffix counterparts of $u,C_\beta$. Then
 \[
  T_\beta=aC_\beta+bD_\beta+ab(A_\beta-B_\beta)(u-w),
 \]
 where $T_\beta$ is the full centered moment. The prefix mean drops out of a
 centered head at $H=0$ and returns with weight of order $gH/n^2$ once a
-suffix arrives. This identity is the problem-specific content. The rest is
-standard. The lower bound builds a cube of independently variable moments
+suffix arrives. The lower bound builds a cube of independently variable moments
 from a unisolvent grid, fixes interpolating queries in advance, packs the
 cube as in the metric entropy of a box~\cite{kt} and removes randomness
-with Yao's averaging principle~\cite{yao}. Appendix~\ref{app:bits} gives
-the proof with explicit constants.
+with Yao's averaging principle~\cite{yao}. Appendix~\ref{app:bits} gives the proof and defines both constants.
 
 \paragraph{What the constants mean.}
 The threshold $n_0$ ensures that every grid point receives at least a
@@ -68,6 +61,8 @@ Table~\ref{tab:bits} compares $W(R)$ with the bits actually used by the
 explicit code at $g=n^2$ and $\delta=0.05$.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Bits for one centered head at $g=n^2$, $\delta=0.05$,
 $L=3$, $H=n/2$. ``Degree one and mean'' keeps only the terms of $W(R)$
 that grow with $n$. ``Code'' is the explicit upper-bound code.}
@@ -83,6 +78,7 @@ $h=p$ & $n$ & Degree one and mean & $W(R)$ & Code\\
 64 & 1,048,576 & 101,115 & 676,450 & 30,422,016\\
 \bottomrule
 \end{tabular}
+\end{minipage}
 \end{center}
 
 At width 64 the explicit code exceeds the terms that grow with $n$ by a
@@ -93,11 +89,10 @@ statement about very long contexts. It says little about the memory a
 real head of width 64 needs at a few thousand tokens.
 
 \paragraph{Scope.}
-For ordinary attention scale, $g=O(1)$ in this normalization, every term of
+For bounded gain and fixed positive tolerance, every term of
 $W(R)$ is bounded and the proposition gives $O(1)$ bits. It concerns a
 single cut with known $n$ and $H$. It is not a streaming lower bound and
 not a KV-cache bound, because the decoder reads every key for free. When
-keys must be stored, different bounds apply~\cite{harisonak}. The
-restriction $H\le n/2$ can be lifted to $H\le n-2(M+1)$ with weights
-$(N/n)n^{-j}$ for $C_\beta$ and $NH/n^3$ for $u$. Section~\ref{sec:equal}
-measures what free keys are worth on real heads.
+keys must be stored, different bounds apply~\cite{harisonak}. The condition $H\le n/2$ ensures that the prefix occupies at least half
+the input, so its weight in the lower bound stays bounded away from zero.
+Section~\ref{sec:equal} separately considers paid key storage at $H=0$.

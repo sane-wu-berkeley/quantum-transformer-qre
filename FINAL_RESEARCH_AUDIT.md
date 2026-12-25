@@ -1,31 +1,48 @@
-# Final research audit, Phase 15 (15B–15D)
+# Research audit for coauthor draft 4.1
 
-Prepared 25 December 2026. Scope: the Phase 15B equal-memory study, the
-Phase 15C resource and readout audit, and manuscript v4
-(`paper/drafts/v4/`, `Quantum_Attention_Manuscript_v4.pdf`). Nothing has been
-submitted or sent to coauthors. Authorship was not changed.
+25 December 2026 · [PDF](Quantum_Attention_Manuscript_v4.pdf) · [Review requests](COAUTHOR_REVIEW.md)
 
-## Verdict on publication readiness
+## Status
 
-**v4 is not ready to submit.** It is a complete, internally consistent draft
-that compiles cleanly, and its numerical claims trace to code and raw
-results. Four things block submission, and none of them can be fixed without
-the coauthors:
+The draft is ready for coauthor review. Before submission, obtain the
+logs for Table 13 or remove the empirical results that rely on them.
+The proof of Proposition 3 and the attribution of Theorem 2 still need
+independent review. The authors should confirm the venue and disclosure
+details. Phase 16 has not started.
 
-1. The readout study (v4 Section 11, Table 13; v3 Table 8) has no logs or
-   scripts in either repository. It is now labelled as Zitian Ni's
-   unreplicated study, but a referee can ask for the data, and we cannot
-   produce it. Either the logs arrive or the table goes.
-2. The lower bound of Proposition 3 (Section 5.4, proof in Appendix F) has
-   been read by one referee pass (Phase 15A) and revised, but not checked
-   independently by a coauthor. Its constant C₁ is unestimated.
-3. Author order, affiliations, contribution statement, funding, competing
-   interests, data availability and any AI-assistance disclosure are
-   unconfirmed.
-4. No target journal is chosen, so format, length and the treatment of 2026
-   preprints are undecided.
+## Checks repeated for 4.1
 
-What could still cause rejection after those are fixed is listed at the end.
+- Recomputed the fixed bit charge of all 10,602 long-set configuration
+  rows. Every charge matched the archived maximum. The analysis now sets
+  the price without reading test prompts and stops on overflow.
+- Verified 5,166 selected configurations against their budgets and all 16
+  test scores per choice. Recomputed paired means and adjusted the archived
+  p-values within each pair. Restricting free-key comparisons to the centered
+  target changed no pass decisions. [Table by length](Phase15B/results/long_full/matched_cells.csv).
+- Only 135 stored-key and 111 free-key settings admit all three families.
+  The cache wins all 135 native settings. Second order passes both thresholds
+  in 9 normalized settings, 46 amplified settings with stored keys and 27
+  amplified settings with free keys. The precision extension and effect
+  threshold were chosen after inspection. No new validation set was used.
+- Rechecked the capture manifest, the interpolation and resource calculations,
+  Proposition 3 constants, 37 stand-alone ledger checks and the free-QRAM
+  crossover table. The manuscript separates the cost of a signal from
+  that of a state preparation. The price threshold applies to the stated
+  schedule and independent draws.
+- The synthetic codec tests passed. Local NumPy emitted matrix-product
+  warnings. All three second-order outputs were finite and agreed with
+  an independent sum to less than 5 × 10⁻¹⁶ in maximum absolute error.
+- Compiled the modular draft with Tectonic. The 33-page PDF has 56 references,
+  13 numbered tables and five figures. The bibliography retains the earlier
+  audit history below.
+- The revision uses archived outputs. The full capture, model experiments,
+  original p-value calculations and estimator benchmarks were not rerun.
+
+## Original Phase 15 verification record
+
+The sections below describe the original v4 checks at `fa0df1e`.
+The revision above supersedes the earlier page count and comparisons
+that included infeasible settings.
 
 ## 1. Correctness
 
@@ -53,7 +70,7 @@ What could still cause rejection after those are fixed is listed at the end.
   computed maximum is 8.345 × 10⁻⁴).
 - v4 draft text said second-order moments "lose to every classical method we
   tried" at native scale; the mean-only baseline is worse than second order,
-  so the text now says they lose to the best classical cache at every budget.
+  the revised comparison uses only budgets where all three families fit.
 
 ### What the checks do not establish
 

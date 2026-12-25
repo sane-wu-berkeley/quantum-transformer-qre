@@ -1,0 +1,54 @@
+\clearpage
+\section{Phase 15. What does a classical approximation preserve?}
+\label{sec:sanephase15}
+\noindent\textit{Coauthor review, 25 December 2026.}
+\par\smallskip
+\noindent \texttt{Quantum\_Attention\_Manuscript\_v4.tex}
+contains draft 4.1. It compiles separately from these notes.
+
+\paragraph{Prediction and approximation.}
+On 512 book targets, the linear approximation reproduced every greedy
+choice of the normalized Qwen decoder. The normalized and native decoders
+nevertheless differed by 0.99 in mean next-token total variation.
+The approximation test and the comparison to the original checkpoint
+answer separate questions.
+
+\paragraph{Equal memory.}
+We used 16 articles for selection and 16 for testing. A setting fixes
+the model, length and bit budget. The table includes only settings where
+all three families fit. The three middle columns count wins by mean log
+error. The final column counts second-order wins that beat both rivals by
+more than 0.1 on a base-ten log scale with adjusted $q<0.05$ for both
+comparisons.
+\begin{center}
+\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Target and key access & All fit & Cache & First & Second & Pass both\\
+\midrule
+Native, stored & 135 & 135 & 0 & 0 & 0\\
+Normalized, stored & 135 & 77 & 28 & 30 & 9\\
+Amplified, stored & 135 & 55 & 30 & 50 & 46\\
+Amplified, free & 111 & 78 & 6 & 27 & 27\\
+\bottomrule
+\end{tabular}
+\end{center}
+All 10,602 archived bit counts matched the fixed layouts. The precision
+extension and improvement threshold were chosen after inspecting early
+results. These exploratory comparisons concern head outputs.
+
+\paragraph{Bounds and costs.}
+Proposition 3 treats a single message sent before a suffix arrives,
+with free access to keys. Its lower bound applies from 191,620 tokens
+at width 64 and degree three. For the specified width-64 lookup circuit,
+one signal costs at least $16N-56$ Toffoli gates. At $N=1024$, a full
+preparation costs at least 736,100 Toffoli gates. The classical vector
+scan uses 267,198 scalar operations. A comparison requires a price for
+each operation and a common output.
+
+\paragraph{Open review items.}
+Theorem 2 and Proposition 3 need an independent proof and attribution
+check. The readout projection in Table 13 has been checked arithmetically.
+The agreement counts and CPU timings still require the underlying logs.
+See the \href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/phase15-v4}{research branch}
+for code, results and review notes.

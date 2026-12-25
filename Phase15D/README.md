@@ -1,8 +1,26 @@
-# Phase 15D: manuscript revision report and response to Phase 15A
+# Manuscript revision record
 
-Manuscript v4 is in `paper/drafts/v4/` (editable LaTeX, compiles with
-pdfLaTeX twice) and `Quantum_Attention_Manuscript_v4.pdf`. Version 3 and
-every earlier draft are unchanged.
+## Coauthor draft 4.1
+
+The current title is **Score normalization and the cost of quantum attention**.
+The introduction distinguishes approximating a normalized decoder from
+preserving a checkpoint's predictions. Table 4 counts only budgets that
+admit all three families. Appendix G explains the fixed prices and the two
+numerical error floors. Section 10 separates the one-signal bound from
+the cost of a preparation and conditions all work comparisons on access
+and unit prices.
+
+The proof in Appendix F states how to handle a zero-length suffix and
+uses the stated threshold on n. At width 64 and degree 3 the threshold is
+191,620. The bit result therefore has limited use for the short windows
+in the experiments. It remains a supporting proposition.
+The full [audit](../FINAL_RESEARCH_AUDIT.md) distinguishes the latest checks
+from the original runs. Table 13 still needs the collaborator's source logs.
+
+## Archived v4 revision notes
+
+The following records the earlier changes from v3 at commit `fa0df1e`,
+including the earlier title and page count.
 
 ## What changed from v3
 

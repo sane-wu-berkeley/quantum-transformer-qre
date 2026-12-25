@@ -1,8 +1,5 @@
-
-\newpage
 \section{When does a running mean suffice?}\label{sec:select}
-Two keys with scores 0.002 and 0.001 receive almost the same weight. The absolute difference between scores
-determines the weight ratio. We first bound that difference.
+The ratio of two softmax weights is the exponential of their score difference. The loading scale bounds that difference uniformly.
  
 Let $S\in\mathbb R^{N\times d}$ have unit Euclidean rows $s_i$.
 Fix a query $j$ and a nonempty visible set $I$ of size $m$. With
@@ -59,7 +56,6 @@ Thus a uniform stability argument for ideal normalization needs a
 lower bound on the residual norm. In practical networks the stabilizing
 constant, affine parameters and downstream maps also matter.
 
-\newpage
 \subsection{What the models learned}
 We trained 216 single-head networks. The grid crossed widths 64, 128
 and 256 with depths 1, 2, 4, 8, 16 and 32. Each task and score rule
@@ -87,6 +83,8 @@ held-out episodes of length 256. Scores below average over the
 18 architectures and three seeds. Models shared test episodes.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Test accuracy by training and evaluation
 rule. The last two rows switch the rule after training.}\label{tab:train}\par\smallskip
 \begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}llrr@{}}
@@ -99,6 +97,7 @@ Standard & Global & 6.38\% & 25.68\%\\
 Global & Standard & 6.07\% & 24.84\%\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
 The three-seed means for recall ranged from 5.79\% to 6.32\% under

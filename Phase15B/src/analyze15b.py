@@ -8,9 +8,9 @@ pairs of log10 relative error (a geometric mean; 0 = error as large as the
 reference, -1 = ten times smaller). A pooled score sqrt(sum err^2 / sum ref^2)
 is reported alongside.
 
-Memory: a config's charge is the LARGEST bit count it used for any state at
-that (model, n) (formats can widen per tensor), so a config admitted under a
-budget never exceeds it for any head.
+Memory: sizes follow the tensor shapes and public precision codes. No
+prompt sets a budget. Reject a run whose realized storage exceeds a layout.
+Widths default to h=p=64 for all three Phase 15B checkpoints.
 
 Selection: prompts 0-15 of each set calibrate, prompts 16-31 test. For each
 (set, model, n, regime, family, budget) the config with the best calibration
@@ -26,6 +26,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats
+from layout15b import layout_bits
 
 BUDGETS = [2 ** k for k in range(11, 24)]
 FAM = {'first': ['first'], 'second': ['second'], 'second_pca': ['second_pca'],
@@ -51,8 +52,13 @@ def per_prompt(d, ncal=16):
                                         count=('count', 'sum'), maxbits=('bits', 'max')).reset_index()
     g['score'] = g['logrel'] / g['count'] / LN10
     g['pooled'] = np.sqrt(g['sqerr'] / g['ref'])
-    cb = g.groupby(['set', 'model', 'n', 'method', 'config'])['maxbits'].max().rename('bits')
-    g = g.drop(columns='maxbits').merge(cb.reset_index(), on=['set', 'model', 'n', 'method', 'config'])
+    g['bits'] = [layout_bits(method, cfg, int(n)) for method, cfg, n in
+                 zip(g.method, g.config, g.n)]
+    overflow = g.maxbits > g.bits
+    if overflow.any():
+        raise ValueError('Layout overflow. Stop before selection and review the format. '
+                         + str(g.loc[overflow].head(1).to_dict('records')))
+    g = g.drop(columns='maxbits')
     g['split'] = np.where(g['prompt'] < ncal, 'calib', 'test')
     return g
 

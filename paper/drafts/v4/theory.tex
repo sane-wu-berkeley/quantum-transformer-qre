@@ -1,4 +1,3 @@
-\clearpage
 % Requires amsmath and amssymb. The manuscript can include this file alone.
 \section{Approximating an amplified attention head}
 \label{sec:p13-moment}
@@ -66,7 +65,6 @@ value. With gain $n^2$ the exact and linear outputs are
 Both tend to $v_*/\sqrt2$. The mean gives zero. The difference
 between exact and linear is $O(1/n)$. A single weak match can
 therefore survive amplification and still be easy to reproduce.
-\clearpage
 \subsection{When a linear cache loses the answer}
 Consider four equally common records. Two have key zero, one has
 key $-1$ and one has key $+1$. Give the two zero keys value $-1$
@@ -110,7 +108,6 @@ $D_d=\binom{h+d}{d}$ features. The count includes one constant.
 A linear cache can fail because it kept the wrong features or
 because it kept too few numbers. To separate these explanations,
 we next let the encoder choose any continuous function of the values.
-\clearpage
 \subsection{How many real numbers must a summary retain?}
 We now give the encoder the full list of keys and values. It must
 write its summary before seeing the query. At query time the decoder
@@ -118,17 +115,14 @@ can still read every key, but it has lost access to the values.
 This models the information needed to answer a query. It places
 no limit on the cost of reading keys or building the summary.
 
-\paragraph{Attribution.}
-The lower-bound technique in Theorem~2 is not new. He and Yu~\cite{he}
-(Section III.C, Theorems 10 and 12) fix the keys, choose a finite set of
-probe queries and use the Borsuk--Ulam theorem to force two opposite value
-assignments to share an encoding. We adapt that argument from scalar to
-vector values and from a single degree to every polynomial degree $d$, and
-we add the centering and the gain $g_n$. The flat-limit eigenvalue scales
-of Barthelm\'e and Usevich~\cite{flat} explain why the rates are powers of
-$n$. What Theorem~2 adds is the exact coordinate threshold $p(D_d-1)$ for
-a centered, amplified vector-valued head. Readers who know nonlinear widths
-should read it as a short application of those tools.
+\paragraph{Relation to earlier work.}
+We adapt the fixed-key argument of He and Yu~\cite{he} to a centered
+head with vector values. Their construction uses finitely many probes
+and the Borsuk--Ulam theorem to force a collision. The flat-limit kernel
+analysis of Barthelm\'e and Usevich~\cite{flat} motivates the polynomial
+rates. Here centering removes the constant feature and each remaining
+monomial carries $p$ coordinates. We derive the resulting threshold
+directly from a finite Gram matrix in Appendix~\ref{app:continuous}.
 
 \paragraph{Theorem 2 (continuous summaries).}
 Fix key dimension $h\ge1$, value dimension $p\ge1$ and a nonnegative
@@ -173,7 +167,6 @@ the mean. A discontinuous map can encode arbitrarily many real
 numbers in one real coordinate. Our result does not cover it, a
 randomized encoder, or a decoder with a second pass over the values.
 The constants depend on the fixed dimensions.
-\clearpage
 \subsection{What the cache costs to maintain}
 We now count both key and value storage. Theorem 2 instead gave
 the decoder the keys for free.

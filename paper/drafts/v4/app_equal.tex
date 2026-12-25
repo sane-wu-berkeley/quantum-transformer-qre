@@ -1,51 +1,57 @@
-\clearpage
 \section{Equal-memory protocol}\label{app:equal}
 \paragraph{Activations.}
 We loaded Pythia-160M, OPT-125M and SmolLM2-135M from the Hugging Face hub
-and checked each weight file against the SHA-256 recorded in Phase~11. The
-models ran in FP32 on a CPU with causal masks and no modification. We
-intercepted every attention call and recorded the query, key and value
-tensors exactly as the kernel received them, after rotary embeddings, with
-the kernel's own score scale. Recomputing
-$\operatorname{softmax}(sQK^\top)V$ from the recorded tensors in FP32
-reproduced the kernel output to relative error below $10^{-6}$ in every
-layer. Pythia's deepest layers have native logits up to about $1.4\times10^5$,
-where FP32 and FP64 softmax legitimately differ by about $10^{-2}$.
+and verified the weight hashes against the values in the capture
+script. We ran causal attention in FP32 and recorded the tensors each
+kernel received, including any rotary transformations and query scaling.
+We recomputed the masked $\operatorname{softmax}(sQK^\top)V$ in FP32.
+The largest absolute discrepancy divided by the maximum absolute
+kernel output in the same layer was below $1.6\times10^{-6}$ across
+192 model--article captures. The offline comparison uses FP64 arithmetic
+on these stored inputs. Its reference is that recomputation.
 
 Two prompt sets come from the CNN/DailyMail 3.0.0 test split. The anchor
-set is the 32 Phase~14 news windows of 256 tokens, rebuilt from stored
-character offsets and checked against stored article and prefix hashes; it
-yields $n=64,128,256$. The long set is 32 further articles drawn with seed
-15150 from those with at least 1,024 tokens under all three tokenizers; its
-window is the article's first 1,024 tokens and it yields
-$n=64,128,256,512,1024$. For length $n$ the state is built from the first
+set contains 32 earlier news windows of 256 tokens. We checked the
+article and prefix hashes at the original token offsets and used
+$n=64,128,256$. For the long set we shuffled the article indices with
+seed 15150, excluded the anchors and took the first 32 articles with at
+least 1,024 tokens in all three tokenizers. The windows start at the
+first token, with $n=64,128,256,512,1024$. For length $n$ the state is built from the first
 $n$ keys and values of one KV head, and the query is position $n-1$.
-Because the models are causal, this is exactly the attention the network
-computes at that position. On the anchor set our recomputed Phase~14
+Causal masking prevents subsequent tokens from entering these queries. On the anchor set our recomputed Phase~14
 quantity $n^2\|\mu-\bar v\|$ under unit vectors matched the Phase~14 table to
 relative error below $10^{-5}$ for OPT and SmolLM2 and $2\times10^{-3}$ for
 Pythia.
 
-\paragraph{Regimes.}
-\emph{Native}: the recorded vectors and scale; error relative to
-$\|\mu-\bar v\|$. \emph{Normalized}: unit $q,k,v$ and score $q^\top k/n$; error
-relative to $\|\mu\|$. \emph{Amplified}: the same unit vectors and score, with
-centered target $\mu-\bar v$ and error relative to $\|\mu-\bar v\|$; with gain
-$n^2$ the absolute error is $n^2\|\mu-\bar v\|$ times this number. Each
-method may subtract its own estimate of $\bar v$.
+\paragraph{Targets and error.}
+Let $e=\widehat\mu-\mu$ and $e_c=(\widehat\mu-\widehat{\bar v})-(\mu-\bar v)$,
+where each method supplies its own mean estimate. The three relative
+errors, in the order used in Table~\ref{tab:equal}, are
+\[
+ r_{\rm native}=\frac{\|e\|}{\|\mu-\bar v\|},\qquad
+ r_{\rm norm}=\frac{\|e\|}{\|\mu\|},\qquad
+ r_{\rm amp}=\frac{\|e_c\|}{\|\mu-\bar v\|}.
+\]
+The native rule uses the recorded vectors and scale. The other two
+use individually normalized vectors and scores $q^\top k_i/n$. For the
+last target the absolute error is $n^2\|e_c\|$. Comparing the numerical
+levels of these three scores directly would mix denominators.
 
 \paragraph{Methods and bit accounting.}
-Every stored number is charged. Block quantization is asymmetric and
-uniform in groups of 64 scalars along the last axis, with one scale and one
-offset per group in FP16, or in FP32 (32 bits each) when a tensor's range
-does not fit FP16 or the grid has more than 10 bits. The 16-bit format is
-FP16, or bfloat16 when a value would overflow FP16; FP32 blocks are also
-offered. A token count costs 32 bits. Keys are grouped per channel along
-tokens and values per token along channels, as in KIVI~\cite{kivi}.
+The fixed layout charges a 32-bit token count and one flag per stored
+block. For a uniform grid of $b$ bits per scalar, rows of length $d$
+carry $bd+2w\lceil d/64\rceil$ bits, where $w=16$ for $b\le10$ and $w=32$
+otherwise. Each group stores a scale and an offset. Floating-point blocks
+use FP16 (or bfloat16 at the same cost) or FP32. Direct KV storage groups
+keys along tokens and values along channels, following KIVI~\cite{kivi}.
+The FP16 payload reference in the figures is $16n(h+p)$ bits, excluding
+metadata. Budget eligibility includes the metadata.
+
 \begin{itemize}
+\setlength{\parsep}{0pt}\setlength{\topsep}{1pt}
 \setlength{\itemsep}{1pt}
 \item \emph{First order}: $\bar v$ ($p$) and $M_1=n^{-1}\sum_i(k_i-\bar k)(v_i-\bar v)^\top$
-($hp$). Its decoder never reads keys, because the centered linear weights
+($hp$). The mean can be omitted for centered targets. Its decoder never reads keys, because the centered linear weights
 sum to $n$.
 \item \emph{Second order, full}: adds $C=n^{-1}\sum_i\phi_2(k_i-\bar k)$ and
 $M_2=n^{-1}\sum_i\phi_2(k_i-\bar k)(v_i-\bar v)^\top$, with
@@ -58,29 +64,32 @@ window~\cite{streaming}, plus the full value mean. \emph{Low rank}: truncated
 SVD of centered keys and values. \emph{Merge}: $k$-means on keys with
 cluster value means and 16-bit counts. \emph{Mean only}.
 \item \emph{Free-key variants}: the decoder reads exact keys, so keys, $C$
-and the PCA basis cost nothing. Values only for KV; $M_1,M_2$ and $\bar v$ for
-second order. First order is unchanged. The free-key variants store no
-value mean, so we report them for the amplified (centered) target only.
+and the PCA basis cost nothing. The direct method stores quantized values, and the second-order
+method stores $M_1,M_2$ without a separate mean. We compare these
+variants only on the centered target. First order is unchanged.
 \end{itemize}
 The configuration grid (bit widths from 2 to 32, ranks, window and cluster
 sizes) was fixed in code before any activation was read, except for one
 extension. After a first look at Pythia we added FP32 blocks, uniform 12- to
-24-bit grids and the free-key variants to every family, because FP16
-rounding limited every method in the amplified regime. This extension was
+24-bit grids and the free-key variants for selected methods to examine the effect of rounding. This extension was
 run on the long set only, and we report it as exploratory.
 
 \paragraph{Selection and statistics.}
-Prompts 0--15 of each set calibrate and prompts 16--31 test. A
-configuration's charge is the largest bit count it used for any head at
-that model and length, so an admitted configuration never exceeds its
-budget. For each model, length, regime, family and budget $2^{11}$ to
-$2^{23}$ bits, we fixed the configuration with the best mean calibration
-score among those within budget and scored it on the test prompts. The
-score of a prompt is the mean over its layers and query heads of
-$\log_{10}$ relative error, so 0 means an error as large as the reference.
-Relative errors below $10^{-9}$ are recorded as $10^{-9}$ in the extension,
-because FP32 layouts of FP32 activations can be lossless. The prompt is the
-unit of replication. Paired comparisons use one difference per test prompt,
-a Wilcoxon signed-rank test and 10,000 bootstrap resamples of prompts, with
-Benjamini--Hochberg correction across all cells of each comparison. Code,
-raw per-layer results and the frozen grid are in \texttt{Phase15B/}.
+All 10,602 archived maxima equal the minimum storage required by the
+corresponding layout. The calibration maximum lies between these two
+values, so using it leaves every budget choice unchanged. The revised
+code sets each price from the layout alone and rejects overflow.
+
+At each of 13 budgets $2^{11},\ldots,2^{23}$ bits we choose the lowest
+mean calibration score among feasible configurations within a family.
+The score is the mean of $\log_{10}r$ across query heads and layers for
+one article. The original grid floors $r$ at $10^{-300}$ and the precision
+extension floors it at $10^{-9}$, which includes exact FP32 reconstructions.
+The two floors limit comparisons near machine precision.
+
+For articles 16--31 we use two-sided paired Wilcoxon signed-rank tests
+and 10,000 article bootstrap draws. We adjust across settings within
+each family pair by Benjamini--Hochberg. Restricting free-key tests to
+the centered target changes no decision. The script
+\texttt{audit\_layout.py} reproduces Table~\ref{tab:equal}
+from the archived test scores and paired test results.

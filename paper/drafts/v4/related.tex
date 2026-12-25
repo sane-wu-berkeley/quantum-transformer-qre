@@ -1,4 +1,3 @@
-\clearpage
 \section{Related work}\label{sec:related}
 \subsection{How much can a normalized head select?}
 A quantum circuit can represent a matrix after dividing it by a scale
@@ -44,7 +43,6 @@ orders \cite{expand}. These constructions supply natural baselines.
 We ask how well even the best decoder can use a fixed collection
 of these sums when a subsequent layer magnifies the error.
 
-\clearpage
 \subsection{How much information must the decoder retain?}
 Three questions about memory have different answers. How quickly
 can we compute all rows? How much state must we update as tokens
@@ -63,8 +61,7 @@ makes the cost of retaining values easier to isolate.
 Practical cache compression charges keys as well. KIVI quantizes keys per
 channel and values per token at two bits~\cite{kivi}. StreamingLLM keeps a
 few initial tokens and a recent window~\cite{streaming}. Haris and
-Onak~\cite{harisonak} prove that any algorithm for attention-based token
-generation must use $\Theta(nd)$ space once $d=\Omega(\log n)$, where $d$
+Onak~\cite{harisonak} prove that a worst-case space lower bound of $\Omega(nd)$ in their token-generation model when $d=\Omega(\log n)$, where $d$
 is the key and value width.
 Communication complexity has been used for transformer lower bounds before,
 for different functions~\cite{sanford}. Our Proposition~3 sits on the
@@ -82,10 +79,10 @@ al.~\cite{sets} show that a small latent dimension can prevent
 universal approximation by sums of features.
 
 He and Yu~\cite{he} already treat fixed keys and variable scalar
-values in Section III.C. Their Theorem 10 chooses a finite set
+values. Their argument chooses a finite set
 of queries and uses the Borsuk--Ulam theorem to find opposite
 values with the same encoding. The inverse response matrix
-then bounds the error. Their Theorem 12 gives a spectral benchmark
+then bounds the error. They also give a spectral benchmark
 for an ellipsoid of values. Their subsequent work~\cite{horizon}
 asks when new tokens reveal differences in normalization mass.
 The fixed-key argument alone is a direct precedent for our proof.
@@ -107,7 +104,6 @@ Theorem 2 gives upper and lower rates for fixed dimensions and a
 fixed number of stored real coordinates. It leaves the storage
 of keys, numerical precision and online updates unpriced.
 
-\clearpage
 \subsection{What does an attention calculation cost?}
 Quantum learning algorithms differ in how they receive data and
 what the next operation consumes \cite{qml}. A linear solver,
@@ -158,5 +154,4 @@ Can a scale that simplifies quantum implementation preserve
 retrieval, and how much classical information does the surviving
 signal require? We measure the cost of changing the model first.
 We then measure the cost of approximating that changed model.
-We report the native discrepancy separately whenever the original prediction is the target.
-
+We measure the discrepancy from the native model separately.

@@ -1,24 +1,22 @@
 \begin{abstract}
-Quantum transformer designs must load data into a circuit, compute a softmax
-and return something a classical decoder can use. We ask under what
-conditions such a design loses its potential advantage to classical
-approximation, using the quantum transformer of Guo et al.\ as a case
-study. One encoding allowed by that design divides every attention score by
-a global norm, so each score has magnitude at most $1/n$. Three findings
-follow. First, this normalization makes heads classically approximable: a
-running mean reproduces each head to $O(1/n)$, and in matched training the
-normalized rule kept counting accuracy (95.82\%) but lost key--value recall
-(6.03\%, chance 6.25\%). Second, recovering the weak signal costs memory and
-precision: under gain $n^2$, linear moments can leave a constant error,
-quadratic moments reduce it to order $1/n$, and the number of continuous
-coordinates follows the same ladder. On three pretrained models, at matched
-bit budgets that charge every stored number and scale, second-order moments
-beat first-order moments and classical caches only for the amplified target
-with stored keys, in 46 of 195 budget cells; at native scale the best classical cache
-beat them in every cell. Third, the resource barriers sit in loading and
-readout: under normalization both classical and quantum query counts are
-constant on every measured head, while at native scale a data loader costs
-about twice a classical scan per prepared state, and a free-memory crossover
-needs at least $2^{28}$ tokens under assumptions far beyond current hardware.
-We do not claim general classical simulability or a quantum impossibility.
+An encoding that simplifies quantum attention can also make its output
+easy to approximate classically. We study a global normalization in the
+quantum transformer of Guo et al. For unit input rows, the scores have
+magnitude at most $1/n$ at length $n$, and a running mean approximates a
+head with bounded values to error $O(1/n)$. In matched training, models
+with this normalization averaged 95.82\% accuracy on counting and 6.03\%
+on retrieval, where chance was 6.25\%. Amplifying the centered output by
+$n^2$ can preserve a signal that first-order moments miss. Quadratic
+moments reduce the worst-case error to $O(1/n)$.
+
+We compared these summaries with cache baselines on three pretrained
+models. At native scale, a cache baseline had the lowest head error in
+all 135 settings where every family fit. For the amplified target,
+second-order summaries met our exploratory improvement criterion in
+46 of 135 settings with stored keys and 27 of 111 with free access to
+keys. These comparisons measure head error. In separate prediction
+tests, a linear approximation closely reproduced rescaled models even
+when rescaling substantially increased their loss. Finally, we derive
+a break-even condition for a specified quantum lookup circuit and
+show how it depends on the requested output and the cost of access.
 \end{abstract}

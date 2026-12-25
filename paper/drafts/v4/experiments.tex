@@ -1,4 +1,3 @@
-\clearpage
 \section{Can a model learn to use the small differences?}
 We tested a separate three-layer decoder with four attention heads. We subtracted the uniform
 average from each attention head and multiplied the difference by
@@ -17,6 +16,8 @@ and 2,048 test episodes per seed at each length. Training ended at
 length 256.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Recall and local error bounds on aligned SSgain models.
 $R$ is the largest observed score norm on the diagnostic batch.
 $C_1$ and $C_2$ bound mean head error for linear and quadratic
@@ -32,6 +33,7 @@ $n$ & $R$ & $C_1$ & $C_2$ & Exact recall & Linear recall & Mean recall\\
 1,024 & .00538 & .02694 & .000048 & 29.26\% & 29.25\% & 6.12\%\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
 For each diagnostic row divide vector error by the largest value
@@ -56,7 +58,6 @@ The recovered signal depended on both initialization and precision.
 The last two rows show why fidelity alone is a poor measure of
 success. The approximation bounds tighten while the model loses
 more than half of its recall.
-\clearpage
 \section{Language prediction after training and after rescaling}
 \subsection{Five model sizes at a fixed training budget}
 We trained causal language models on the same 100,663,296 WikiText-103
@@ -75,6 +76,8 @@ is weaker than a bound on the operator norm of a whole matrix.
 We include R1 to ask whether spending the full row budget helps.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Test perplexity on 322,009 targets from
 60 articles. Lower is better. The last column gives the paired R1
 minus standard NLL difference in nats and its 95\% article bootstrap
@@ -91,6 +94,7 @@ $10\times512$&39.87M&52.03&46.02&26.47& .553 [.525, .582]\\
 $14\times768$&111.72M&44.06&39.20&22.94& .536 [.508, .565]\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
 Standard attention had the lowest loss in all 15 paired shape and
@@ -110,7 +114,6 @@ At the same language-model size SSgain reached perplexity 39.91.
 Its linear approximation changed only 0.15\% of greedy choices.
 Replacing the signed branch by zero changed 71.71\%. A weak preference
 can carry information that a uniform average misses.
-\clearpage
 \subsection{Frozen checkpoints and the choice of reference}\label{sec:frozen}
 For a frozen model we rescale each visible row by the product of
 the Frobenius norms of its projected queries and keys,
@@ -123,6 +126,8 @@ recomputes its own hidden states. This experiment has no signed gain.
 The relevant bound here is the row estimate in Lemma 1.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Next-token TV from exact projected softmax.
 The last column is the loss increase from native to projected attention
 in nats. Each comparison stays within the checkpoint's vocabulary.}\label{tab:frozen}
@@ -139,6 +144,7 @@ Qwen3-4B-Base & .99000 & .008670 & .000710 & --- & 9.85\\
 Gemma 4 E4B & .80800 & .001060 & .000081 & --- & 4.25\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
 The first three rows use 32 previously studied news articles with
@@ -151,15 +157,17 @@ greedy choices in each model. Gemma's local layers used the last
 512 positions. We did not evaluate the quadratic rule on these
 two checkpoints.
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \includegraphics[width=.97\linewidth]{comparison.pdf}
 \captionof{figure}{Left, head errors for the single match
 and the degree-one construction in Appendix~\ref{app:pair}, with
 gain $n^2$ and matched value norm $1/\sqrt2$ in the single-match example.
 Right, the first three rows of Table~\ref{tab:frozen} with marginal 95\% intervals
 from 10,000 article resamples.}\label{fig:comparison}
+\end{minipage}
 \end{center}
 
-\clearpage
 \subsection{Do small errors accumulate during generation?}
 We used two nonoverlapping passages from each of 32 PG-19 test
 books. For each prompt length and model we sampled one continuation
@@ -180,6 +188,8 @@ continuation laws, averaged across those prompts. Adding one-step
 TV distances would instead give an upper bound.
 
 \begin{center}
+\begin{minipage}{\linewidth}
+\centering
 \captionof{table}{Estimated continuation TV. We resampled
 books 10,000 times, keeping both passages and both approximations
 together. Intervals are pointwise 95\% percentiles for the paired
@@ -194,6 +204,7 @@ Gemma & 1,024 & .0062 & .0702 & $-.0640\;[-.0919,-.0391]$\\
 Gemma & 4,096 & .0018 & .0341 & $-.0324\;[-.0455,-.0210]$\\
 \bottomrule
 \end{tabular*}
+\end{minipage}
 \end{center}
 
 For Qwen with 4,096 prompt tokens, mean conditional TV per step was

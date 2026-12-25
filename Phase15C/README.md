@@ -1,19 +1,13 @@
 # Phase 15C: quantum resource and readout audit
 
-**Summary.** Every resource number I could recompute from Phases 9–14 and
-manuscript v3 is correct as stated (39 independent checks, no
-disagreement), and the repository's estimator reproduces its committed
-outputs exactly. The audit changes the interpretation, not the arithmetic.
-Under the global score normalization the ideal query problem leaves no room
-for a quantum speedup at all (M ≤ 1.03 on every measured head). At native
-scale the query room is maximal (M = N for 95–100% of heads), but the
-data-loading floor alone costs about twice the classical scan per prepared
-state, so a classical output contract favours the classical scan for any
-non-negligible price of a logical Toffoli. Zitian's readout study (v3 Table 8) cannot be independently
-replicated because its logs are not in either repository.
+The original ledger reports 39 checks. The revision repeated the 37
+stand-alone calculations and the free-QRAM sensitivity sweep. The two
+additional checks require the original estimator environment. The
+readout projection is arithmetically consistent, but we cannot verify
+the underlying agreement counts or CPU timings without the source logs.
 
-Everything here is a logical operation count unless a row says otherwise.
-No quantum hardware was run.
+We count logical work. The estimates do not establish hardware runtimes
+or a lower bound for other implementations of quantum attention.
 
 ## Files
 
@@ -65,21 +59,14 @@ none can be checked against an implementation.
 
 ## 2. Fair classical comparisons and the three output contracts
 
-Both sides receive the same classical q, kᵢ, vᵢ. "Classical" means the best
-of the following, not a naive O(Nd²) product:
+The explicit comparison starts with classical queries, keys and values.
+For width 64 the exact scan costs A_N = 261N − 66 scalar operations.
 
-| Classical method | Cost per row (scalar ops) | Notes |
+| Output | Quantum calculation | Comparator |
 |---|---|---|
-| Exact scan | A_N = (4d_h + 5)N − d_h − 2 (261N − 66 at d_h = 64) | the v3 baseline |
-| Rejection sampling with the same K draws | K·M·(2d_h + 1) + K·d_h | needs an envelope; M from v3 Prop. 2 |
-| Re-associated multi-head layer | O(HNd + d²) instead of O(Nd²) | README finding 5; 0.016 of the naive count at Scenario 2 |
-| Moment caches (Phase 15B) | p + hp (first order) per KV head, independent of N | stores no keys; see Phase 15B |
-
-| Output contract | Quantum route charged | Classical route | Result |
-|---|---|---|---|
-| Quantum state Σ√pᵢ\|i⟩ | loader floor C_N per preparation | compute pᵢ, then N − 1 rotations (direct tree) | direct tree uses 270–560× fewer gates (N = 2⁸ to 2²⁰); the loader would need each CCX priced below 1/560–1/270 of a rotation |
-| Classical vector Σpᵢvᵢ | K preparations × C_N (explicit access), or K·(2⌈2√M⌉ − 1) ideal calls (free QRAM) | min(scan, rejection sampling) | see Section 3 |
-| End-to-end token | Table 8 readout projection | measured CPU decoder (183.30 ms) | not independently verifiable; arithmetic correct |
+| Probability state | At least 16N − 56 CCX for one signal in the specified seven tables. A preparation uses multiple signals. | After classical preprocessing, a direct tree uses N − 1 rotations and N − 2 controlled-X gates, or 2N − 3 gates before synthesis. |
+| Classical vector | For K fresh preparations, at least K C_N CCX with C_N = 17(2 S_N + 14 × 26). S_N is the sum of per-table minima. | Exact scan, plus a sampling comparison under the same access assumptions. |
+| Next token | Two-stage readout projection | Reported CPU median of 183.30 ms. The underlying records remain unavailable. |
 
 ## 3. Sensitivity: when could a quantum row win?
 
@@ -93,24 +80,21 @@ activations:
 | OPT-125M | 64 / 1024 | 9.8 / 20.0 | 96.4% / 95.2% | 1.026 / 1.002 |
 | SmolLM2-135M | 64 / 1024 | 11.1 / 17.7 | 98.7% / 98.5% | 1.023 / 1.002 |
 
-Under normalization the ideal query complexities are both constant; there is
-no asymptotic query advantage to protect. At native scale the √N advantage
-exists in principle, and it is native scale that pretrained models use.
+The normalized column uses unit vectors and q·k/n. It gives bounded M.
+The native ranges often saturate the cap M = n. These are observed
+ranges. Proposition 2 concerns worst-case inputs under a public range
+promise. The observed ranges alone establish no speedup on these heads.
 
-**Explicit loading (the v3 SelectSwap schedule).** The loader floor per
-preparation tends to 2.08 A_N as N grows (2.76 at N = 1024). So even one
-preparation costs more logical CCX than the scan costs scalar operations.
-With K = 435 draws, quantum ties only if a logical CCX costs at most
-5.4 × 10⁻⁴–1.1 × 10⁻³ of a classical scalar operation, for every N tested
-(2⁸ to 2²⁰). Under the README hardware model (10⁶ logical T/s, 4 T per CCX,
-10¹⁴ FLOP/s), the quantum row is 10¹¹–10¹⁵ times slower. Wider workspaces,
-more bits or wider heads move these ratios by small factors only
-(`sensitivity.csv`).
+**Explicit loading.** At width 64 and N = 1024, C_N is 736,100 CCX and
+A_N is 267,198 scalar operations. A cost comparison needs a relative
+price. At K = 435, a CCX priced at least 0.000835 times the average
+scalar operation rules out a strict work advantage for this loader at
+256, 512 and 1,024 tokens. The wider-head rows in the sensitivity code
+vary the scan cost while retaining the same seven lookup tables. They
+do not price a redesigned width-128 loader.
 
-**Free QRAM (oracle calls at unit price).** This is the most favourable
-access model. A call must still load a record and evaluate a d_h-dimensional
-dot product and an exponential reversibly. The smallest N at which the
-ideal-query advantage pays for one call:
+**Free QRAM.** The table gives the first power of two where the
+quantum work proxy falls below the classical proxy at M = N.
 
 | Logical CCX per call | Logical T rate | K = 1 | K = 435 |
 |---:|---:|---:|---:|
@@ -119,19 +103,10 @@ ideal-query advantage pays for one call:
 | 43,264 (64 schoolbook 26-bit products) | 10⁶/s | 2⁷⁸ | 2⁹⁴ |
 | 43,264 | 10¹¹/s | 2⁴⁵ | 2⁶¹ |
 
-The only scenario below 2³⁰ tokens combines free QRAM, a 100-Toffoli oracle
-for a 64-dimensional dot product, a logical T rate five orders above the
-repository's optimistic setting, native-scale scores and a single sample.
-These are the conditions under which an advantage "might become possible";
-each is far outside any published hardware projection I know of, and the
-QRAM assumption alone is contested [Jaques and Rattew 2025].
-
-**Quantum mean estimation.** Replacing K independent samples by amplitude
-estimation (Montanaro 2015) reduces the preparation count roughly from 1/ε²
-to 1/ε, up to logarithms and a dimension-dependent factor. It cannot rescue
-the explicit-loading comparison, because a single preparation already costs
-more than the scan. It shifts the free-QRAM crossover by at most the factor
-between the K = 1 and K = 435 columns.
+The earliest crossover shown assumes a single draw and a 100-CCX oracle.
+These are prices chosen for a sensitivity test. A vector estimator based
+on amplitude estimation needs a separate analysis of dimension, accuracy
+and oracle calls.
 
 ## 4. v3 Table 8 (Zitian's readout study; v4 Table 13)
 
@@ -170,20 +145,6 @@ attached to the Qwen or Gemma work. The only physical estimate in the
 project is the Phase 6 surface-code pass on the synthetic Scenario 2
 (`docs/05_physical_estimate.md`), which v4 keeps separate.
 
-The Gemma resource table agrees with this audit's main finding from a
-different angle: the logical loader cost per row rises by about eight orders
-of magnitude between normalized and native scale, because native scores
-need polynomial degree around 30 instead of 1.
-
-## 6. What would change these conclusions
-
-- A data structure that makes a coherent record-and-score oracle cost O(1)
-  logical gates with polylogarithmic QRAM, and a decoder that consumes the
-  quantum state without readout.
-- A score scale between normalized and native at which models keep their
-  predictions (Gemma's sweep found none at 4,096 tokens) while M stays large.
-- Logical Toffoli times within about three orders of magnitude of a classical
-  scalar operation.
-
-None of these is ruled out mathematically. None is supported by current
-evidence.
+The Gemma estimates use their own centered-key construction. The
+normalization convention, precision and access assumptions must travel
+with these counts. We have no measurement on quantum hardware.

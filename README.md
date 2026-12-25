@@ -1,6 +1,19 @@
 # quantum-transformer-qre
 
-**A sourced, logical-level resource estimate of the single-layer quantum transformer, extended to next-token prediction.** Sane's independent track, part of the Phillip / Zitian / Sane collaboration.
+## Score normalization and the cost of quantum attention
+
+Read the [coauthor draft 4.1](Quantum_Attention_Manuscript_v4.pdf) or open the
+[LaTeX source](paper/drafts/v4/main.tex). The draft compares approximating a
+rescaled head with preserving a trained model's predictions. Its resource
+bounds apply to a specified lookup circuit and output. See the
+[research audit](FINAL_RESEARCH_AUDIT.md) and [coauthor questions](COAUTHOR_REVIEW.md).
+
+- [Equal-memory study](Phase15B/README.md) and [matched results by length](Phase15B/results/long_full/matched_cells.csv). Run `python3 Phase15B/src/audit_layout.py` to regenerate Table 4 from the archived scores and tests.
+- [Resource and readout audit](Phase15C/README.md). The missing readout records limit what we can verify in Table 13.
+- [Theory and manuscript revisions](Phase15D/README.md). Proposition 3 is a supporting result.
+- [Overleaf files](latex/phase15_upload/). The stand-alone manuscript is editable. The shorter note is for the shared project.
+
+The sections below document earlier stages of Sane's work with Phillip Kerger and Zitian Ni. Their scenario estimates use their own assumptions. Use the manuscript for the current claims.
 
 ## Phase 12 and paper preparation
 
@@ -115,5 +128,5 @@ This is a first-round, algorithm-level estimate meant for comparison with Zitian
 
 - [Phase 13](Phase13/README.md) studies polynomial moments for amplified attention and replays three frozen model families.
 - [Phase 14](Phase14/README.md) includes the prior-work audit, candidate finite-message theorem (14.1), matched first-moment precision sweep and reproducibility tests. The theorem and its priority still need independent review.
-- [Current manuscript v3](paper/drafts/v3/Quantum_Attention_Manuscript_v3.pdf), [literature review](paper/drafts/v3/Attention_Literature_Review.pdf) and [44-record reference audit](paper/drafts/v3/Attention_Reference_Audit.csv). Manuscript v3 predates Phase 14. Earlier drafts are archived in `paper/drafts/v1` and `paper/drafts/v2`.
-- The editable Overleaf documents and integration note are in `latex/phase14_upload/`. Full code and data are maintained here. Phase 15 review and equal-memory evaluation remain open.
+- [Archived manuscript v3](paper/drafts/v3/Quantum_Attention_Manuscript_v3.pdf), [literature review](paper/drafts/v3/Attention_Literature_Review.pdf) and [44-record reference audit](paper/drafts/v3/Attention_Reference_Audit.csv). Manuscript v3 predates Phase 14. Earlier drafts are archived in `paper/drafts/v1` and `paper/drafts/v2`.
+- The editable Overleaf documents and integration note are in `latex/phase14_upload/`. Full code and data are maintained here.
