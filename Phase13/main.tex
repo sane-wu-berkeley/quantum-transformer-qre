@@ -1,0 +1,22 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\setlength{\parskip}{3pt}
+\raggedbottom
+\begin{document}
+\noindent{\small Sane Wu \hfill Berkeley IEOR \quad / \quad Phase 13 \quad / \quad 25 December 2026}
+\begin{center}
+{\LARGE\bfseries How many moments does amplified\\[2pt] attention need?}
+\end{center}
+\noindent\textbf{Main result.} Suppose the visible scores are bounded by $1/n$
+and a head amplifies its departure from uniform attention by $n^2$.
+A linear Taylor cache can recover a single weak match, yet two valid
+inputs with identical linear summaries can retain a constant output
+gap. Quadratic moments suffice for vanishing worst-case absolute error.
+We prove a matching rate for each fixed moment degree, then examine
+which predictions the approximation preserves.
+\input{phase13_section}
+\clearpage
+\input{evidence}
+\end{document}

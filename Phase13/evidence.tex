@@ -1,0 +1,113 @@
+\section{What the trained heads show}
+\paragraph{Recovering a weak match.}
+In Kerger's balanced construction, one score equals
+$\delta=1/(\sqrt2\,n)$, the rest vanish, and $\bar v=0$.
+For selected value $v_*$ the exact and linear outputs are
+\[
+ n^2\frac{e^\delta-1}{n+e^\delta-1}v_*,
+ \qquad n^2\frac{\delta}{n+\delta}v_* .
+\]
+Both tend to $v_*/\sqrt2$. Their difference is $O(1/n)$, whereas
+the mean gives zero. Figure 1 contrasts this with the dense
+degree-one pair of Theorem 2. Its quadratic error happens to decay
+as $n^{-2}$ by symmetry, faster than the worst-case $n^{-1}$ rate.
+
+\begin{center}
+\includegraphics[width=\linewidth]{results/comparison.pdf}
+\parbox{\linewidth}{\small\textbf{Figure 1.} Left, $g=n^2$ and spike value
+norm $1/\sqrt2$. Right, full-prefix substitutions measured against
+projected softmax, with marginal 95\% article bootstrap intervals.
+The two panels use different outputs and scales.}
+\end{center}
+
+\paragraph{An audit of the amplified checkpoint.}
+For Kerger's SSgain rule, the learned positive multiplier is included
+in $g$. For the first diagnostic batch at each length let $R$ be
+the largest score $\ell_2$ norm across heads and seeds and $\bar g$
+the mean gain. Equation~(\ref{eq:p13}) gives average head error
+ceilings in units of each row's maximum value norm
+$C_1=\bar g e^{R(1+1/\sqrt n)}R^2/n$ and $C_2=C_1 R/3$.
+These use the maximum radius to avoid assuming independence.
+
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+$n$ & $R$ & $C_1$ & $C_2$ & Exact recall & Linear recall & Mean recall\\
+\midrule
+64 & .04096 & .10166 & .001388 & 99.98\% & 99.98\% & 6.15\%\\
+128 & .02158 & .05519 & .000397 & 98.99\% & 98.94\% & 6.10\%\\
+256 & .01343 & .04233 & .000189 & 86.72\% & 86.67\% & 6.12\%\\
+512 & .00855 & .03413 & .000097 & 53.21\% & 53.17\% & 6.38\%\\
+1,024 & .00538 & .02694 & .000048 & 29.26\% & 29.25\% & 6.12\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+Recall uses 2,048 aligned examples and three training seeds per length.
+At 256, linear substitution changed three of 6,144 decisions.
+The ceilings use a smaller probe set and exact arithmetic. For example, at 256
+the 9,216 probed rows have mean gain 59,254. The displayed error
+bounds are rounded to the nearest shown digit. They
+do not certify recall. In fact, the bounds tighten as exact recall
+falls. Quadratic recall was not measured on these checkpoints.
+
+\clearpage
+\section{Cross-model replay and interpretation}
+We reused 32 news articles from the earlier cross-family experiment.
+Each checkpoint processed 256 tokens per article. At every causal
+position we divided the projected dot product by the product of
+the query and key Frobenius norms on that head's visible prefix.
+We recomputed the entire model separately for exact projected
+softmax, mean, linear, quadratic and native attention. This follows
+the global projected rule in Kerger's rollout study, without
+SSgain amplification. OPT's common query scaling cancels.
+The score and normalization arithmetic used FP64 on FP32 activations,
+with weights converted to FP32 for value mixing.
+
+\begin{center}
+\parbox{\linewidth}{\small\textbf{Table 1.} Mean next-token TV to projected
+softmax. The last column gives the increase in loss from native to
+projected softmax in nats. Smaller TV means closer to the modified model.}
+\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Checkpoint & Native & Mean & Linear & Quadratic & Loss increase\\
+\midrule
+Pythia-160M & .77691 & .002365 & .000306 & .000100 & 3.448\\
+OPT-125M & .90381 & .026329 & .004692 & .000585 & 5.748\\
+SmolLM2-135M & .87299 & .015170 & .001663 & .000427 & 5.436\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+Quadratic substitution matched the projected model's greedy choice
+on 96 of 96 model--article pairs. Native inference differed on 85.
+For the 17,856 final-position head rows on projected trajectories,
+all linear TV inequalities passed to numerical tolerance $10^{-13}$.
+The largest measured head TV was $1.43\times10^{-6}$ or less.
+Prediction TV also reflects changes at earlier positions and layers.
+These descriptive results reuse articles and correlated heads. We
+evaluated the polynomials densely, so the replay measures fidelity,
+not streaming speed. Independent tests compared the streaming cache
+to dense evaluation for 960 growing and sliding-window queries.
+
+\paragraph{Interpretation.}
+At 4,096 prompt tokens Kerger reports estimated TV for 1,024-token
+continuations of 0.0216 (linear) versus 0.1731 (mean) on Qwen3-4B,
+and 0.0018 versus 0.0341 on Gemma 4 E4B. These are path estimates
+from one sampled continuation per prompt. Our table measures only
+the next token. Both studies distinguish fidelity to a rescaled model
+from preservation of native predictions. Neither tests a quantum
+device or proves efficient simulation of every architecture.
+
+\paragraph{Sources and scope.}
+\small
+\href{https://arxiv.org/abs/2402.16714v3}{Guo et al., Appendix B}
+motivates the loading convention. The signed gain is a separate
+modification. See \href{https://github.com/PhillipKerger/quantum-transformer-qre/tree/ee49364b1fc17de7203bb9aeb772f0a43b41887d/boundary_5090}{Kerger's trained models}
+and \href{https://github.com/PhillipKerger/quantum-transformer-qre/tree/ee49364b1fc17de7203bb9aeb772f0a43b41887d/rollout_5090}{rollouts}.
+Related methods include \href{https://arxiv.org/abs/2211.05109}{ViTALiTy},
+\href{https://arxiv.org/abs/2403.02920}{TaylorShift} and
+\href{https://arxiv.org/abs/2610.20637}{Expanding Attention}.
+Polynomial caches are established techniques. The proposed contribution
+is the gain-dependent error characterization under an explicit restriction
+on stored value information. Priority remains open.
