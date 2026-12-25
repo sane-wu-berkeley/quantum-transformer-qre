@@ -1,0 +1,146 @@
+\clearpage
+\subsection{How much can a normalized head select?}
+A quantum circuit can represent a matrix after dividing it by a scale
+large enough to bound its operator norm. Where that division happens
+matters. Multiplying the output of a linear map by the same scale
+recovers the original answer. Multiplying the output of softmax by
+a constant cannot recover the original weight ratios.
+
+Guo et al.~\cite{guo} explain in Appendix B how the encoding scale
+can serve as the divisor inside softmax. They leave room for different
+encodings. We study one choice that uses the Frobenius norm of the
+whole input. Other designs, including the parameterized vision
+circuits of Cherrat et al.~\cite{vision}, implement different maps.
+Even within softmax attention, the requested computation varies.
+Song et al.~\cite{song} preprocess data to answer approximate row
+queries when the kernel has favorable statistical dimension.
+Li~\cite{li} charges for data movement and classical reporting across
+a causal head, including backward gradients. A decoder with one new
+query has fewer rows over which to spread that work.
+
+\paragraph{A test that separates averaging from retrieval.}
+Hahn~\cite{hahn} shows how the influence of a single symbol can
+decrease with length under fixed assumptions on the network.
+The distinction between hard selection, averaging over ties and
+softmax also matters for expressivity \cite{merrill,hard}.
+Liu et al.~\cite{lost} find that a language model's retrieval
+accuracy can vary with the location of the relevant text.
+A failure to recall one item therefore has several possible causes.
+
+We compare counting and retrieval with matched training runs.
+An average preserves a fraction. To retrieve a value by key, a
+model must preserve the association between the two. A small
+change in weight can carry that information if a later operation
+amplifies it. We therefore also study a separate model with a gain that grows with length. This modification falls outside a fixed
+sensitivity argument.
+
+\paragraph{What a classical approximation must match.}
+Linear attention accumulates key features and their products with
+values \cite{linear}. ViTALiTy uses a first-order Taylor term with
+a sparse correction \cite{vitality}. TaylorShift reorganizes a
+quadratic rule \cite{shift}. Huang extends the expansion to higher
+orders \cite{expand}. These constructions supply natural baselines.
+We ask how well even the best decoder can use a fixed collection
+of these sums when a subsequent layer magnifies the error.
+
+\clearpage
+\subsection{How much information must the decoder retain?}
+Three questions about memory have different answers. How quickly
+can we compute all rows? How much state must we update as tokens
+arrive? How many numbers suffice to answer a later query if the
+keys are still available?
+
+Alman and Song~\cite{alman} relate the time for full attention to
+entry bounds. Chen et al.~\cite{chen} study space in a stream.
+Zweiger et al.~\cite{match} fit a compact cache that reproduces
+attention outputs and mass on reference queries. We allow a single
+summary after the entire list has arrived. The decoder can read
+every key again. It must handle any query in the unit ball,
+including one absent from a calibration set. This assumption
+makes the cost of retaining values easier to isolate.
+
+\paragraph{The closest lower bound.}
+A continuous encoder changes its stored numbers continuously as
+the input changes. Nonlinear approximation theory asks how few
+such numbers can describe a family to given accuracy
+\cite{widths}. Stability can impose additional requirements on
+both maps \cite{stable}. For set functions, Wagstaff et
+al.~\cite{sets} show that a small latent dimension can prevent
+universal approximation by sums of features.
+
+He and Yu~\cite{he} already treat fixed keys and variable scalar
+values in Section III.C. Their Theorem 10 chooses a finite set
+of queries and uses the Borsuk--Ulam theorem to find opposite
+values with the same encoding. The inverse response matrix
+then bounds the error. Their Theorem 12 gives a spectral benchmark
+for an ellipsoid of values. Their subsequent work~\cite{horizon}
+asks when new tokens reveal differences in normalization mass.
+The fixed-key argument alone is a direct precedent for our proof.
+
+\paragraph{What changes as the scores shrink?}
+If each score is $q^\top k_i/n$, all rows approach the same
+average. A rank test at a fixed length cannot tell us how fast
+the remaining directions disappear. Barthelm\'e and
+Usevich~\cite{flat} analyze related eigenvalue scales for kernel
+matrices as the points approach one another. In our setting
+$e^{q^\top k/n}$ equals a Gaussian kernel on the scaled points
+times separate row and column factors. This explains why
+polynomials appear in both analyses.
+
+We subtract the mean and multiply the residual by $g_n$.
+Centering removes the constant feature. We ask which polynomial
+degrees remain necessary for vector values as $n$ increases.
+Theorem 2 gives upper and lower rates for fixed dimensions and a
+fixed number of stored real coordinates. It leaves the storage
+of keys, numerical precision and online updates unpriced.
+
+\clearpage
+\subsection{What does an attention calculation cost?}
+Quantum learning algorithms differ in how they receive data and
+what the next operation consumes \cite{qml}. A linear solver,
+for example, can encode its answer in a state \cite{hhl}. A
+decoder that needs a list of numbers must do additional work.
+Tang~\cite{tang} showed how comparable classical sampling access
+alters a speedup claim for principal component analysis.
+Arrazola et al.~\cite{practice} measured the practical cost of
+related classical algorithms. Even the examples available to
+a learner can change a comparison \cite{power}. We give the two
+implementations the same classical query, keys and values when
+counting lookup work.
+
+\paragraph{Access.}
+Quantum random access memory supports coherent queries to stored
+data \cite{qram}. Noise resilience in a routing circuit
+\cite{hann} and the cost of controlling it \cite{crit} address
+separate engineering questions. Signal processing, qubitization
+and singular value transformation explain how to act on an
+encoded operator \cite{qsp,qubit,unify}. A count of uses of that
+operator leaves its implementation open.
+
+For a classical list we compare direct preparation \cite{direct}
+with a fixed SelectSwap schedule \cite{low}. The workspace matters
+because extra qubits can reduce circuit depth \cite{yuan}. A
+black-box amplitude oracle \cite{bausch} or a piecewise description
+of the amplitudes \cite{piece} could change this comparison.
+We also separate the ideal queries needed to find a score shift
+and amplify success \cite{duerr,boyer,amplify} from the gates
+that supply one such query.
+
+\paragraph{Output.}
+Kerenidis et al.~\cite{klp} estimate magnitudes and signs to
+recover classical coordinates. Reconstructing a state to a given
+error \cite{haah} and predicting a collection of observables
+\cite{shadow} ask for different information. Neither objective
+alone determines whether a decoder selects the same token.
+Two almost equal top scores can switch order after a small error.
+We therefore compare token agreement and a CPU deadline for a
+specified readout procedure. The time projection depends on
+the hardware assumptions \cite{cross}.
+
+\paragraph{The question we test.}
+Can a scale that simplifies quantum implementation preserve
+retrieval, and how much classical information does the surviving
+signal require? We measure the cost of changing the model first.
+We then measure the cost of approximating that changed model.
+We report the native discrepancy separately whenever the original prediction is the target.
+

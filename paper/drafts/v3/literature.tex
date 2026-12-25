@@ -1,0 +1,102 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\loss}{\Delta\mathrm{NLL}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{1.4em}
+\raggedbottom
+\renewcommand{\thesubsection}{\arabic{subsection}}\begin{document}
+\noindent{\small Research note for coauthors \hfill 25 December 2026}
+\section*{Where quantum attention leaves room for a contribution}
+\textbf{The strongest question is what happens after amplification.}
+When a head gives every token nearly the same weight, a small
+residual may still identify the right item. How much must a
+classical decoder remember to recover that residual?
+
+\paragraph{What is already known.}
+Guo et al.~\cite{guo} discuss the role of the encoding scale.
+Polynomial attention already gives classical approximations.
+He and Yu~\cite{he} prove a fixed-key lower bound using the same
+topological argument as our draft. Li~\cite{li} already charges
+for coherent data access and classical output. None of those
+ideas alone is a credible priority claim.
+
+\paragraph{The candidate contribution.}
+For scores $q^\top k_i/n$, subtract the mean, then multiply by
+$n^2$. Linear moments can leave a constant worst-case error.
+Quadratic moments reduce it to order $1/n$. The sharper claim
+is that a continuous summary of the values needs at least
+$p[h+h(h+1)/2]$ real coordinates for vanishing worst-case
+error, even if the decoder retains all the keys. Here $h$ and
+$p$ are fixed key and value widths. Pages 2--4 explain where
+this claim sits in the literature. Page 5 gives the tests that
+would make it more convincing.
+
+\paragraph{How to read the evidence.}
+In the aligned retrieval experiment at length 256, the exact
+modified head reached 86.72\% accuracy and its linear replacement
+reached 86.67\%. This is the useful tension in the paper. A
+worst-case lower bound can coexist with an accurate linear
+approximation on a particular task. Those trained heads used
+spectral scaling, so the experiment does not directly test the
+$1/n$ score assumption.
+
+\paragraph{Search and checks.}
+This targeted review covers 44 records, including all 14 from
+the previous draft. We checked titles and author attribution
+against publisher, proceedings or repository records and used
+full text for key overlaps. We cite 29 journal articles, four
+conference papers and 11 works by their arXiv records. The last
+category describes the version consulted. It does not rule out
+publication elsewhere. The accompanying CSV links each record
+to its role. This search cannot establish priority.
+\input{related}
+\clearpage
+\section*{What would change our assessment?}
+\paragraph{1. Try to derive Theorem 2 from earlier results.}
+Start with He and Yu's Theorems 10--12 \cite{he}. Use a fixed
+grid of queries and keys and put $t=1/n$. The identity
+\[
+ e^{t x^\top y}= e^{t\|x\|^2/2}
+ e^{-t\|x-y\|^2/2}e^{t\|y\|^2/2}
+\]
+connects their response matrix to the flat Gaussian matrices
+studied by Barthelm\'e and Usevich \cite{flat}. Check how their
+norms and domain change when the keys repeat, the constant
+direction disappears and each value has $p$ components. If
+the existing results gives the rate immediately, present
+the theorem as an application. The proof in Appendix B already
+gives a short direct route. Its brevity makes this check important.
+
+\paragraph{2. Make the predicted failure visible.}
+Use one balanced recall problem in which opposite labels have
+identical means and identical linear moments. Half the keys
+are zero, a quarter are $+1$ and a quarter are $-1$. Give the
+zero keys value $-1$ and the others $+1$. Reverse all values
+for the other label. Shuffle positions. Fix the query at one,
+use $k_i/n$ as scores and test the centered output with gain
+$n^2$. The two exact outputs tend to $\pm1/4$. A decoder that
+sees only the first two sums cannot distinguish them. Compare
+the exact output, linear and quadratic rules across lengths
+and precisions. Use absolute error as well as sign accuracy.
+This is a proposed diagnostic. A full network could bypass the
+restriction through its residual path, so test the isolated head first.
+
+\paragraph{3. Use identical prompts for the resource comparison.}
+For each example, save the native distribution, the exact distribution after rescaling and its classical approximation. Report all three paired distances.
+For the best alternative implementation in scope, state whether
+it returns one row or all rows and how many queries reuse the
+loaded data. Include preparation and readout at matched accuracy.
+Li's whole-head cost \cite{li} cannot be compared directly with
+one incremental row. Reconcile Table 8 with the raw timing logs
+before treating that table as independent evidence.
+
+\paragraph{Editorial judgment.}
+Lead with the difference between typical retrieval and worst-case
+memory. Keep the circuit counts conditional. The present evidence
+does not settle whether other quantum attention designs are useful.
+\clearpage\input{sources}\end{document}

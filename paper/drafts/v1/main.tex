@@ -1,0 +1,400 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\loss}{\Delta\mathrm{NLL}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{3pt}
+\raggedbottom
+\begin{document}
+\noindent{\small Working draft \hfill 22 December 2026}\par
+\begin{center}
+{\LARGE\bfseries Classical approximation and the cost\\[3pt] of quantum attention in cached decoding\par}
+\medskip
+{\large Phillip Kerger \quad Zitian Ni \quad Sane Wu}\\[3pt]
+University of California, Berkeley
+\end{center}
+\begin{abstract}
+Normalizing attention scores can make a quantum implementation easier to
+analyze while changing the prediction it computes. We study a single
+decoding query with cached keys and values. Under global Frobenius
+normalization and unit input rows, a running mean approximates the
+attention output with error at most $\norm{W_v}/N$ for a context of
+length $N$. In two frozen language models, even a spectral scaling
+variant reproduced every tested greedy prediction of mean pooling but
+increased average next-token loss by 7.74 to 8.94 nats relative to
+native inference. At native scale, an idealized sampling experiment
+met two predictive tolerances on three further models with 435 draws
+per head. For a fixed lookup circuit at that budget, we derive a
+sufficient condition under which data loading alone consumes the
+classical work budget. The condition depends on how the algorithm
+accesses the cache and what it must return.
+\end{abstract}
+
+\section{Introduction}
+Consider a decoder that has already processed a long prompt. Its next
+query can use the keys and values in memory. A classical implementation
+can scan them once, compute a weighted sum, and pass the resulting
+vector to the next layer. A quantum algorithm that prepares a
+superposition over token positions has produced a useful intermediate
+state. How much of its query advantage survives if the next layer
+expects the same classical vector?
+
+There is a prior question. The loading scales used to encode query and
+key matrices can also appear in the denominator of the attention
+scores, as in the formulation of Guo et al.~\cite{guo}. Multiplying
+every score by a small positive number preserves their order while
+flattening the softmax distribution. As the scores approach equality,
+a decoder can ignore the query and return the average value. A
+comparison against exact dense attention can therefore miss a cheap
+classical approximation to the very task the quantum circuit solves.
+
+We study these two effects separately. First, we bound the error of
+the running mean and test whether the resulting predictions remain
+useful. Second, we restore native scores, fix a predictive criterion,
+and count the cost of one specified route to a classical output.
+These tests separate two reasons a shortcut might look effective.
+It can reproduce a model whose predictions have already changed,
+or it can preserve native predictions while omitting the cost of
+delivering its output. Each possibility calls for a different control.
+
+\newpage
+\section{When does a running mean suffice?}
+Let $S\in\mathbb R^{N\times d}$ have unit Euclidean rows $s_i$.
+Fix a query $j$ and a nonempty visible set $I$ of size $m$. With
+$\alpha_s=\|S\|_F=\sqrt N$ and
+$\alpha_w\ge\max(\norm{W_q},\norm{W_k})>0$, define
+\[
+ z_i=\frac{(s_jW_q)(s_iW_k)^\top}{\alpha_s^2\alpha_w^2},
+ \quad p_i=\frac{e^{z_i}}{\sum_{k\in I}e^{z_k}},
+ \quad v_i=s_iW_v,\qquad i\in I.
+\]
+Here matrix $2$-norms are spectral norms. We adopt the score
+denominator in Appendix B of \cite{guo} and explicitly choose global
+Frobenius loading. A causal mask restricts $I$ before normalization.
+Additional finite score biases would enter the range bound below.
+
+\paragraph{Proposition 1.}
+For uniform weights $u_i=1/m$, head output $\mu=\sum_{i\in I}p_iv_i$
+and mean $\bar v=m^{-1}\sum_{i\in I}v_i$,
+\[
+  \TV(p,u)\le \tanh\!\left(\frac{1}{2N}\right),
+  \qquad \norm{\mu-\bar v}\le\frac{\norm{W_v}}{N}.
+\]
+
+\paragraph{Proof.}
+Cauchy--Schwarz gives $|z_i|\le1/N$. Let $R$ denote the difference
+between the largest and smallest visible scores. For any subset $A$
+of uniform mass $a$, the largest possible softmax mass at range $R$
+places every score in $A$ at the upper endpoint and all others at
+the lower endpoint. Consequently
+\[
+ p(A)-u(A)\le \frac{ae^R}{1-a+ae^R}-a
+ \le \frac{e^{R/2}-1}{e^{R/2}+1}.
+\]
+The second inequality follows by maximizing over $a\in[0,1]$, with
+maximizer $1/(1+e^{R/2})$. Taking the largest difference over subsets
+gives $\TV(p,u)\le\tanh(R/4)$. Since $R\le2/N$ and
+$\norm{v_i}\le\norm{W_v}$, the triangle inequality bounds the vector
+error by $2\norm{W_v}\tanh(1/(2N))\le\norm{W_v}/N$.
+\hfill$\square$
+
+\paragraph{What the bound buys.}
+At $N=256$ the weight error is below $0.002$. For a growing visible
+prefix a decoder can maintain its mean by adding
+$(v_m-\bar v_{m-1})/m$ to the previous mean. After initialization this
+costs one vector update per token, independent of the prefix length.
+The guarantee depends on the global loading length $N$, even when
+$m<N$. A changing arbitrary mask need not admit this update.
+
+\paragraph{Why prediction requires a separate test.}
+Suppose two centered residuals are $\delta h$ and $-\delta h$ for
+a centered unit vector $h$. Their distance is $2\delta$, yet unit
+normalization sends them to opposite vectors for every $\delta>0$.
+Thus a uniform stability argument for ideal normalization needs a
+lower bound on the residual norm. In practical networks the stabilizing
+constant, affine parameters and downstream maps also matter.
+
+\newpage
+\section{Does the mean preserve the original prediction?}
+We compare three next-token distributions on the same prefix.
+$P_1$ uses native scores, $P_0$ replaces attention by the visible
+mean, and $P_t$ multiplies native scores by $t$ before softmax.
+For observed token $y$, define
+\[
+ D_0(t)=\tfrac12\sum_x|P_t(x)-P_0(x)|,\qquad
+ \loss(t)=\log P_1(y)-\log P_t(y).
+\]
+Small $D_0$ indicates that the mean reproduces the modified model.
+Positive $\loss$ means the modification assigned less probability to
+the observed token. The two quantities use different references.
+
+We evaluated frozen DistilGPT2 and GPT-2 Small on one target from
+each of 20 WikiText-2 articles with 256 tokens of context. We first
+replaced both loading scales by spectral norms. This variant allows
+effective multipliers to vary by head and input, whereas Proposition~1
+uses a global Frobenius input scale. Under spectral scaling, predictive
+TV from mean pooling averaged $0.000151$ and $0.000139$, respectively.
+Each model agreed with its mean-pooling counterpart on all 20 greedy
+choices. Yet mean loss rose from 4.16 to 13.10 nats for DistilGPT2
+and from 3.49 to 11.23 for GPT-2 Small.
+
+\begin{center}
+\includegraphics[width=\linewidth]{sweep.pdf}
+\parbox{\linewidth}{\small\textbf{Figure 1.} Paired article means at fixed score multipliers.
+Dashed lines indicate exploratory tolerances of 0.01 TV from the mean
+and 0.10 nat above native loss. The horizontal scale is linear near
+zero and logarithmic above $10^{-3}$.}
+\end{center}
+
+In the separate fixed-multiplier sweep, DistilGPT2 first came within
+0.10 nat of native loss at $t=0.75$, where its TV from mean pooling
+was 0.871. GPT-2 Small first did so at $t=0.85$, with TV 0.878.
+The largest tested multipliers within 0.01 TV of the mean were
+0.00225 and 0.00200. No tested point satisfied both conditions.
+These thresholds describe a finite grid selected on the same articles.
+They do not exclude intermediate settings or establish a population
+trade-off.
+
+\newpage
+\section{Matching native predictive quality}
+We now measure predictive TV against each checkpoint's \emph{native}
+distribution. We require mean TV at most 0.05 and mean $\loss$ at most
+0.10 nat, comparing each token only within its own vocabulary.
+For a transferred multiplier $t=0.925$ on 64 news articles at $N=256$,
+OPT-125M and SmolLM2-135M met both mean limits, with TV of 0.0395
+and 0.0407. Pythia-160M had TV of 0.0523 despite a loss change of
+$-0.0030$ nat. An improvement on the observed target can coexist
+with substantial probability shifts elsewhere in the vocabulary.
+
+\paragraph{Sampling at native scale.}
+On a separate 64 articles we cached the native prefix. At the final
+position in each layer and head we drew $K$ independent indices
+from that row's current softmax and returned their mean value vector.
+Later layers received the perturbed hidden states. We used two
+positions per article and two runs per position. This classical
+simulation gives the sampler exact probabilities and values. It
+measures the effect of sampling without circuit or hardware error.
+
+Across three models and $N\in\{256,512,1024\}$, 435 was the smallest
+of the tested budgets $\{64,435,15625\}$ to meet both limits in all
+nine settings. An exploratory joint bootstrap resampled articles
+10,000 times using the largest absolute standardized deviation across
+54 means. At 435 draws the largest upper endpoints were 0.0428 TV
+and 0.0563 nat. The wide spacing of the budgets leaves the minimum
+sufficient count unresolved.
+
+\begin{center}
+\parbox{\linewidth}{\small\textbf{Table 1.} Fresh news articles at $N=256$ and $K=435$.
+Parentheses give upper endpoints of marginal 95\% bootstrap intervals.
+Agreement compares greedy tokens with native inference.}\par\smallskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Model & $\loss$ (nats) & Predictive TV & Agreement\\
+\midrule
+Pythia-160M & 0.00002 (0.01334) & 0.02620 (0.02953) & 96.88\%\\
+OPT-125M & 0.00955 (0.02346) & 0.03394 (0.03970) & 91.41\%\\
+SmolLM2-135M & 0.00220 (0.01896) & 0.03000 (0.03380) & 95.31\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\paragraph{Held-out check.}
+We fixed 435 draws before selecting one shared target in each of
+64 additional long news articles, excluding earlier article identifiers
+and hashes. We averaged two runs per article and took 10,000 bootstrap
+resamples of these article means. Every upper endpoint met its limit
+(Table~1). The intervals are marginal, and this check covers only
+256 tokens. OPT's lower greedy agreement illustrates why a criterion
+on the distribution does not directly specify a token match rate.
+
+\newpage
+\section{What must the implementation return?}
+Consider a width-64 head with classical $q,k_i,v_i$ already available
+and scores $z_i=q^\top k_i/8$. We exclude common projection and prefix
+work. We count logical operations for one row. The baseline depends
+on the required output.
+
+\paragraph{One probability state.}
+To prepare $\sum_i\sqrt{p_i}|i\rangle$ directly, compute the shifted
+weights $e^{(z_i-\max z)/2}$, form a binary tree of subtree norms and
+rotate according to sibling ratios. For power-of-two $N$ this takes
+$N-1$ rotations and $N-2$ controlled-X gates after classical angle
+computation. These are logical rotations before synthesis. With 26-bit
+half-angle rounding the state error is at most
+$\pi\log_2(N)/2^{26}$ by summing the maximum error at each level.
+
+The unfused SelectSwap implementation uses seven tables of lengths
+$N,N,2N,4N,8N,16N,32N$. With $b\ge26$ bits and 512 clean work qubits,
+a power-of-two swap width $\lambda$ satisfies $b\lambda\le512$, hence
+$\lambda\le16$. The forward and reverse lookup pair for length $J$
+uses a Toffoli count (CCX) given by
+\[
+ T(J,b,\lambda)=4\max(0,J/\lambda-2)+2b(\lambda-1)\ge J/4-8.
+\]
+One complete signal therefore costs at least $16N-56$ CCX. This
+exceeds $2N-3$ under unit gate counting for the tested lengths.
+This comparison excludes the classical angle computation and does
+not equate physical gate prices.
+
+\paragraph{One classical vector.}
+A stable softmax scan and value aggregation take $A_N=261N-66$
+scalar operations, counting each exponential once. The score dot
+products use $127N$, scaling and softmax use $6N-2$, and value
+aggregation uses $64(2N-1)$. Let $S_N$ be the sum of feasible
+per-table minima. For row tolerance $\varepsilon=10^{-3}$ the schedule takes the
+smallest odd length at least
+$\operatorname{acosh}(4/\varepsilon)/\operatorname{atanh}(a_*)$.
+Its input amplitude bound $a_*\le(1-\varepsilon/4)/2$ makes this
+length at least 17. Each step uses at least two signals and a control
+charge of $14b$. The loader floor per preparation is
+$C_N=17(2S_N+14\cdot26)$.
+
+\begin{center}
+\small
+\textbf{Table 2.} Per-row work under the fixed schedule at width 64.\par\smallskip
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+$N$ & $S_N$ (CCX) & $C_N$ (CCX) & $A_N$ (scalar) & $435 C_N/A_N$\\
+\midrule
+256 & 8,188 & 284,580 & 66,750 & 1,855\\
+512 & 12,860 & 443,428 & 133,566 & 1,444\\
+1,024 & 21,468 & 736,100 & 267,198 & 1,198\\
+\bottomrule
+\end{tabular*}
+\end{center}
+If each draw requires a fresh preparation, the loader alone exhausts
+the scan budget whenever $w_{\rm CCX}/\bar w\ge A_N/(K C_N)$, where
+$\bar w$ is the average scalar price. At $K=435$, a ratio of
+$8.35\times10^{-4}$ suffices at all three lengths. This is a sufficient
+work condition for the stated schedule. The table gives operation
+counts, not elapsed-time ratios.
+
+\newpage
+\section{How much does the access model matter?}
+With a known interval of score width $R$, put $M=\min(N,e^R)$.
+For fixed classical vector accuracy and bounded values, an ideal
+reversible oracle permits $\Theta(\sqrt M)$ worst-case queries
+compared with $\Theta(M)$ randomized classical queries
+(Appendix~\ref{app:queries}). Under Proposition~1 the latter is
+already constant. At $R\ge\log N$ the ideal query gap grows as
+$\sqrt N$, but a coherent lookup costing that many ordinary reads
+can consume the entire asymptotic gain.
+
+This distinction also matters for individual heads. For uniform
+proposals and a score upper bound $B$, rejection sampling takes
+$G=Ne^B/\sum_i e^{z_i}$ expected proposals per success. The
+best constant bound gives $G=N\max_i p_i$, but computing the maximum
+by scanning costs $N$ reads. A cache can instead bound the score by
+the scaled query norm times the largest centered key norm. Subtracting
+the mean of the first $7N/8$ keys shifts every score by the same
+constant and preserves the distribution.
+
+On the held-out articles we tightened this bound using 16 blocks
+of 16 keys. Each block stores coordinate minima and maxima. Choosing
+the endpoint favored by each query coordinate bounds that block's
+scores. We took the largest block bound capped by the original norm
+bound. Of 35,712 native rows, the count with $G>N$ fell from 35,423
+to 35,290. Only 133 crossed the threshold, despite the cost of
+16 additional dot products per query head. This describes one
+proposal scheme on correlated rows. It does not bound all samplers.
+
+\paragraph{Scope and implications.}
+Bounded-entry results for full attention~\cite{alman} address a
+different output size. A quantum data structure that preprocesses
+the kernel and exploits low statistical dimension~\cite{song} also
+changes the assumptions. Even a classical cache can exploit repeated
+keys by storing value sums and counts per distinct key. Our comparison
+therefore hinges on which preprocessing is available, how often it is
+reused, and whether the next layer can consume a coherent state.
+A hardware comparison would additionally require matched timings and
+a common readout target. The present experiments establish neither
+an end-to-end speed ratio nor a lower bound for all architectures.
+
+\begingroup\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{1pt}
+\bibitem{guo} N. Guo et al. Quantum Transformer. \href{https://arxiv.org/abs/2402.16714v3}{arXiv:2402.16714v3}.
+\bibitem{alman} J. Alman and Z. Song. Fast Attention Requires Bounded Entries.
+\href{https://arxiv.org/abs/2302.13214}{arXiv:2302.13214}.
+\bibitem{song} Z. Song, J. Xue, J. Zhang and L. Zhang. Sublinear Time Quantum Algorithm for Attention Approximation. \href{https://arxiv.org/abs/2602.00874}{arXiv:2602.00874}.
+\end{thebibliography}
+\endgroup
+\clearpage
+\appendix
+\small\setlength{\parskip}{1pt}\section{Ideal row queries}\label{app:queries}
+Let $N\ge1$, $z_i\in[L,U]$, $\|v_i\|_2\le1$, and
+\[
+  \mu=\frac{\sum_i e^{z_i}v_i}{\sum_i e^{z_i}},\qquad
+  R=U-L,\qquad M=\min\{N,e^R\}.
+\]
+The interval is public. A query returns the finite encoding of one pair
+$(z_i,v_i)$ or applies the reversible XOR oracle for the same record.
+We count inverse calls and allow free arithmetic. The algorithm receives
+no data-dependent advice. The endpoints are representable.
+
+\paragraph{Proposition.}
+For a classical vector output with Euclidean error at most $1/8$ and
+success probability at least $2/3$ on each input, the worst-case randomized
+and quantum query complexities are $\Theta(M)$ and $\Theta(\sqrt M)$.
+
+\paragraph{Upper bounds.}
+Given $B\ge\max_i z_i$, accept a uniform index with probability $e^{z_i-B}$.
+Success has probability $a=\sum_i e^{z_i}/(Ne^B)$ and yields the desired
+softmax law. For $s=1024$ independent successes the sample mean has
+mean squared error at most $1/s$, so its error exceeds $1/16$ with
+probability at most $1/4$. If $e^R\le N$, using $B=U$ gives $a\ge1/M$.
+The classical procedure caps its attempts at $\lceil32sM\rceil$, with
+failure probability at most $1/32$ by Markov's inequality. For $e^R>N$
+it scans the input.
+
+In the quantum case, when $e^R>N$ use maximum finding
+(D\"urr and H{\o}yer, quant-ph/9607014) to set $B=\max_i z_i$
+with failure probability at most $1/64$ in $O(\sqrt N)$ queries.
+Clip the acceptance probability to one on every branch.
+Conditional on a correct bound we again have $a\ge1/M$.
+Let $D=\lceil2\sqrt M\rceil$ and $\sin^2\theta=a$.
+In each attempt use direct measurement with probability $1/2$.
+Otherwise apply a uniformly random number of amplification iterations
+from $0$ to $D-1$ before measurement
+(Boyer et al., quant-ph/9605034, and Brassard et al., quant-ph/0005055).
+For $a\ge1/2$ the direct branch contributes at least $1/4$ to success.
+For $a<1/2$ the amplified branch has conditional success probability
+\[
+ \frac{1}{D}\sum_{j=0}^{D-1}\sin^2((2j+1)\theta)
+ =\frac12-\frac{\sin(4D\theta)}{4D\sin(2\theta)}
+ \ge \frac12-\frac{1}{8\sqrt2}.
+\]
+The direction of the accepted component is unchanged. Each fresh attempt
+succeeds with probability at least $1/5$ and costs at most $2D-1$ calls.
+A cap of $160s$ attempts adds failure probability at most $1/32$.
+For encoded data, allow $1/16$ for rounding the returned vector and
+$1/64$ total variation for circuit approximation. The latter follows
+by approximating each of $H$ unitary steps to operator error at most
+$1/(64H)$ and telescoping. The total failure probability is at most
+$1/4+1/32+2/64<1/3$.
+
+\paragraph{Lower bounds.}
+Distinguish the empty set from a uniformly hidden set $S$ of
+$m=\lceil Ne^{-R}\rceil$ positions. For membership bits $x_i$ set
+$z_i=L+Rx_i$ and $v_i=x_i e_1$. The first coordinate is zero in the
+empty case and $me^R/(N-m+me^R)\ge1/2$ otherwise. Threshold the
+estimate at $1/4$. Coupling on the empty transcript bounds the classical
+decision gap by $Tm/N$ for $T$ calls. For quantum algorithms, let
+$w_t(S)$ be the probability mass on $S$ before call $t$ on the empty input.
+Purify the computation and telescope the oracle differences.
+The expected final vector distance is at most
+$2\sum_t\mathbb{E}_S\sqrt{w_t(S)}\le2T\sqrt{m/N}$.
+Each decision gap is at least $1/3$ and cannot exceed this vector
+distance for its instance. Thus the classical and quantum lower bounds
+are $N/(3m)$ and $\sqrt{N/m}/6$, respectively.
+Since $M/2\le N/m\le M$, the orders match. \hfill$\square$
+
+
+\paragraph{Data and code.}
+The \href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/8b0a54f8fb5fc9bdc14a8b057d9d30f715293925}{study archive} includes the score sweep, the loader derivation
+(Phase 11D, proof sections 2--3), and the independent validation
+(Phase 12). Each experiment uses its own native reference.
+\end{document}

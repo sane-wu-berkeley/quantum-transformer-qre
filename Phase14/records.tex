@@ -1,0 +1,40 @@
+\parthead{REVIEW NOTES \quad / \quad METHODS AND SOURCES}{What to verify before submission}
+\subh{Closest comparisons}
+He and Yu's fixed-key width analysis \cite{hy} supplies the method on
+page 2. Their finite-horizon paper \cite{horizon} studies information
+hidden in the partition mass, including histories with public constant
+values and a restricted key dictionary. Here all keys are public at decoding.
+What the encoder might lose is a common shift in private values, because
+our target explicitly subtracts the mean. The two problems expose
+different missing information when tokens arrive.
+
+Chen et al.~\cite{chen,angle} study streaming and summary space for
+ordinary attention, including bounds based on the geometry of queries
+and keys. Equation (1) asks for the additive-constant bit count for
+fixed dimensions, shrinking scores, a prescribed suffix and freely
+readable keys. The comparison is targeted. It does not establish priority.
+
+\subh{Checks and replication}
+The offline package includes the per-head errors, scripts, article
+summaries, plot data and the LaTeX source. The optional capture needs
+the original model assets. The archive excludes model weights and article
+text. The input manifest and prefix hashes were checked before capture.
+
+The matrix checks cover 27 combinations of degree, dimension and
+length, including padding. The reference encoder packs the message
+into one integer and discards its input at the decoding interface.
+At tolerance 0.05, the largest errors were 0.000819 or less across
+3,456 message tests and 0.000421 or less across 1,152 stream queries.
+These checks test the constructions and cannot certify optimality.
+The paper should retain the known-key, fixed-dimension and error-model
+assumptions wherever the bit bound appears.
+
+\begingroup\small
+\begin{thebibliography}{9}
+\setlength\itemsep{2pt}
+\bibitem{hy} J. He and D. Yu. \href{https://arxiv.org/pdf/2611.38381}{Append-Observational Geometry and Nonlinear Widths of Softmax Attention States}. arXiv:2611.38381, 2026, Sec.~III.C.
+\bibitem{bu} S. Barthelm\'e and K. Usevich. \href{https://doi.org/10.1137/19M129677X}{Spectral Properties of Kernel Matrices in the Flat Limit}. SIAM Journal on Matrix Analysis and Applications 42 (2021). \href{https://arxiv.org/html/1910.14067v3}{Theorem numbering in arXiv v3}.
+\bibitem{horizon} J. He and D. Yu. \href{https://arxiv.org/html/2612.10650v1}{Finite-Horizon Observability and Streaming Complexity of Softmax Attention}. arXiv:2612.10650, 2026.
+\bibitem{chen} J. Y. Chen et al. \href{https://arxiv.org/html/2606.07205v1}{Towards Tight Bounds for Streaming Attention}. arXiv:2606.07205, 2026.
+\bibitem{angle} J. Y. Chen et al. \href{https://arxiv.org/html/2610.35020v1}{Attention under Bounded Key--Query Similarity: Space Complexity and Transformer Anisotropy}. arXiv:2610.35020, 2026.
+\end{thebibliography}\endgroup

@@ -1,0 +1,218 @@
+\newpage
+\section{Matching native predictive quality}
+The previous experiments measured how faithfully a cheap computation
+copied a modified model. For a decoder that must preserve the original
+prediction, that target is too weak. We now measure predictive TV against each checkpoint's \emph{native}
+distribution. Write $\loss$ for the change in mean NLL relative to native inference. We require mean TV at most 0.05 and mean $\loss$ at most
+0.10 nat, comparing each token only within its own vocabulary.
+We first multiplied native scores by $0.925$ on 64 news articles
+at $N=256$.
+OPT-125M and SmolLM2-135M met both mean limits, with TV of 0.0395
+and 0.0407. Pythia-160M had TV of 0.0523 despite a loss change of
+$-0.0030$ nat. An improvement on the observed target can coexist
+with substantial probability shifts elsewhere in the vocabulary.
+
+\paragraph{Sampling at native scale.}
+On a separate set of 64 news articles we cached the native prefix. At the final
+position in each layer and head we drew $K$ independent indices
+from that row's current softmax and returned their mean value vector.
+Later layers received the perturbed hidden states. We used two
+positions per article and two runs per position. This classical
+simulation gives the sampler exact probabilities and values. It
+measures the effect of sampling without circuit or hardware error.
+
+Across Pythia, OPT and SmolLM2 at $N\in\{256,512,1024\}$, 435 was the smallest
+of the tested budgets $\{64,435,15625\}$ to meet both limits in all
+nine settings. An exploratory joint bootstrap resampled articles
+10,000 times using the largest absolute standardized deviation across
+54 means. At 435 draws the largest upper endpoints were 0.0428 TV
+and 0.0563 nat. The wide spacing of the budgets leaves the minimum
+sufficient count unresolved.
+
+\begin{center}
+\parbox{\linewidth}{\small\textbf{Table 6.} Fresh news articles at $N=256$ and $K=435$.
+Parentheses give upper endpoints of marginal 95\% bootstrap intervals.
+Agreement compares greedy tokens with native inference.}\par\smallskip
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrr@{}}
+\toprule
+Model & $\loss$ (nats) & Predictive TV & Agreement\\
+\midrule
+Pythia-160M & 0.00002 (0.01334) & 0.02620 (0.02953) & 96.88\%\\
+OPT-125M & 0.00955 (0.02346) & 0.03394 (0.03970) & 91.41\%\\
+SmolLM2-135M & 0.00220 (0.01896) & 0.03000 (0.03380) & 95.31\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+\paragraph{Held-out check.}
+We fixed 435 draws before selecting one shared target in each of
+64 additional long news articles, excluding earlier article identifiers
+and hashes. We averaged two runs per article and took 10,000 bootstrap
+resamples of these article means. Every upper endpoint met its limit
+(Table~6). The intervals are marginal, and this check covers only
+256 tokens. OPT's lower greedy agreement illustrates why a criterion
+on the distribution does not directly specify a token match rate.
+
+\newpage
+\section{What must the implementation return?}
+Consider a width-64 head with classical $q,k_i,v_i$ already available
+and scores $z_i=q^\top k_i/8$. We exclude common projection and prefix
+work. We count logical operations for one row. The baseline depends
+on the required output. Appendix~\ref{app:queries} shows how
+the ideal query count depends on the score range. We now charge
+for the circuit that supplies the data.
+
+\paragraph{One probability state.}
+To prepare $\sum_i\sqrt{p_i}|i\rangle$ directly, compute the shifted
+weights $e^{(z_i-\max z)/2}$, form a binary tree of subtree norms and
+rotate according to sibling ratios. For power-of-two $N$ this takes
+$N-1$ rotations and $N-2$ controlled-X gates after classical angle
+computation. These are logical rotations before synthesis. With 26-bit
+half-angle rounding the state error is at most
+$\pi\log_2(N)/2^{26}$ by summing the maximum error at each level.
+
+Our implementation looks up a radius and six levels of angles
+in separate SelectSwap tables. Their lengths are
+$N,N,2N,4N,8N,16N,32N$. With $b\ge26$ bits and 512 clean work qubits,
+a power-of-two swap width $\lambda$ satisfies $b\lambda\le512$, hence
+$\lambda\le16$. The forward and reverse lookup pair for length $J$
+uses a Toffoli count (CCX) given by
+\[
+ T(J,b,\lambda)=4\max(0,J/\lambda-2)+2b(\lambda-1)\ge J/4-8.
+\]
+One complete signal therefore costs at least $16N-56$ CCX. This
+exceeds $2N-3$ under unit gate counting for the tested lengths.
+This comparison excludes the classical angle computation and does
+not equate physical gate prices.
+
+\paragraph{One classical vector.}
+A classical scan computes $\sum_i p_iv_i$ in $A_N=261N-66$
+scalar operations, counting each exponential once. The score dot
+products use $127N$, scaling and softmax use $6N-2$, and value
+aggregation uses $64(2N-1)$. Let $S_N$ be the sum of feasible
+per-table minima with $b=26$ and
+$b\lambda+\max(0,\log_2(J/\lambda)-1)\le512$. For row tolerance $\varepsilon=10^{-3}$ the schedule takes the
+smallest odd length at least
+$\operatorname{acosh}(4/\varepsilon)/\operatorname{atanh}(a_*)$.
+Its input amplitude bound $a_*\le(1-\varepsilon/4)/2$ makes this
+length at least 17. Each step uses at least two signals and a control
+charge of $14b$. The loader floor per preparation is
+$C_N=17(2S_N+14\cdot26)$.
+
+\begin{center}
+\small
+\textbf{Table 7.} Per-row work under the fixed schedule at width 64.\par\smallskip
+\begin{tabular*}{.94\linewidth}{@{\extracolsep{\fill}}rrrrr@{}}
+\toprule
+$N$ & $S_N$ (CCX) & $C_N$ (CCX) & $A_N$ (scalar) & $435 C_N/A_N$\\
+\midrule
+256 & 8,188 & 284,580 & 66,750 & 1,855\\
+512 & 12,860 & 443,428 & 133,566 & 1,444\\
+1,024 & 21,468 & 736,100 & 267,198 & 1,198\\
+\bottomrule
+\end{tabular*}
+\end{center}
+If each draw requires a fresh preparation, the loader alone exhausts
+the scan budget whenever $w_{\rm CCX}/\bar w\ge A_N/(K C_N)$, where
+$\bar w$ is the average scalar price. At $K=435$, a ratio of
+$8.35\times10^{-4}$ suffices at all three lengths. This is a sufficient
+work condition for the stated schedule. The table gives operation
+counts, not elapsed-time ratios.
+
+\clearpage
+\section{Can a decoder return the same token on time?}
+We studied a separate task with no initial cache. A synthetic
+decoder processes 128 tokens and returns its first greedy prediction.
+The decoder has 12 layers, width 768, 12 heads and a vocabulary of
+50,257. Gaussian weights and random token IDs let us study readout
+error without attributing language ability to the model.
+
+We reconstruct every intermediate hidden row and only the last row
+of the final layer. This requires $11(128)+1=1,409$ real vectors.
+For each vector, one histogram estimates magnitudes and another
+estimates signs \cite{klp}. Each stage uses $m$ state preparations.
+The reconstructed vectors enter the next layer. The budget $m$
+is different from the number of sampled values $K$ in Table 6.
+
+We timed a NumPy FP32 implementation on an Intel Xeon Platinum
+8573C using four OpenBLAS threads and resident weights. After two
+warm-ups the median of nine runs on one prompt was 183.30 ms
+(interquartile range 181.45 to 191.96 ms). For the quantum projection,
+assume 1,000 parallel devices and one microsecond per complete sample,
+including preparation and reset. Assume no other cost. With a barrier
+after each stage and layer, the time in microseconds is
+\[
+ 2\left(11\left\lceil128m/1000\right\rceil
+             +\left\lceil m/1000\right\rceil\right).
+\]
+The largest budget within the measured median is 65,039.
+
+\begin{center}
+\parbox{\linewidth}{\small\textbf{Table 8.} Simulated agreement with the noiseless
+decoder on 25 prompts for each of four new weight sets. The time
+column is a projection. Intervals resample prompts within weight sets.}
+\par\smallskip
+\begin{tabular*}{.95\linewidth}{@{\extracolsep{\fill}}rrrr@{}}
+\toprule
+$m$ per stage & Projected ms & Matches / 100 & 95\% interval\\
+\midrule
+23,918 & 67.41 & 54 & 44--63\%\\
+65,039 & 183.28 & 76 & 67--84\%\\
+265,752 & 748.91 & 87 & 80--93\%\\
+2,391,765 & 6,740.00 & 98 & 95--100\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+No tested budget met both the CPU deadline and the illustrative
+95\% agreement target. At the deadline, a rule that always chose
+each weight set's most common reference token would have matched
+75 of 100 cases. This diagnostic uses the test labels. Its proximity
+to 76 matches shows why overall agreement needs context. The study
+does not measure a quantum device or establish a minimum copy count.
+
+\clearpage
+\section{Discussion}
+One observation connects the training and simulation results.
+At 256 tokens the amplified model retrieved the right value in
+86.72\% of aligned examples. Replacing attention with its linear
+approximation reduced that figure by only 0.05 percentage points.
+Removing the signed signal reduced it to 6.12\%. The mean described
+most of each attention weight, yet the small remainder determined
+the decision.
+
+Theorem 2 explains a limit to generalizing from that experiment.
+For scalar keys and values a single continuous coordinate can store
+the first centered moment. Two coordinates can also capture the
+second. At gain $n^2$ the difference between those budgets is the
+difference between a possible constant error and a uniform guarantee
+that shrinks with context. At realistic head widths the extra
+coordinates can be expensive. For width 64 the straightforward
+quadratic cache contains 139,425 scalars per head. Whether a decoder
+should pay that cost depends on its context length and tolerance.
+
+\paragraph{Which conclusion carries over?}
+On the trained and frozen models, close agreement with a normalized
+reference often coexisted with poor retrieval or higher loss.
+This finding concerns the particular scaling rules tested. A
+different encoding could preserve selective scores or a later
+operation could recover them. Even the global rule admits a small
+nonzero signal. Our recall experiment measures what training
+recovered under a fixed budget.
+
+\paragraph{What would change the resource comparison?}
+A decoder that consumes the quantum state directly avoids the
+classical reconstruction step. A circuit that fuses table lookups
+or reuses a prepared state changes the cost in Table 7. In each
+case the relevant experiment would compare the same final output
+at the same predictive quality. The per-head work in Table 7 and
+the projected token times in Table 8 concern different algorithms.
+Adding them would have no operational meaning.
+
+\paragraph{Conclusion.}
+The first question for a proposed simulation is which model it
+reproduces. The next is how much of the weak selection signal
+the downstream computation can use. For the small-score problem,
+the gain determines how many moments give a uniform guarantee.
+The experiments show where that guarantee is conservative and
+why a faithful simulation may still give a poor prediction.

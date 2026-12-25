@@ -1,0 +1,34 @@
+\clearpage
+\section*{Data and reproducibility}
+The \href{https://github.com/PhillipKerger/quantum-transformer-qre/tree/ee49364b1fc17de7203bb9aeb772f0a43b41887d}{GPU experiment archive}
+contains the training protocols, per-seed tables and generation estimates.
+The \href{https://github.com/sane-wu-berkeley/quantum-transformer-qre/tree/77fbf7da331c8fe664978d2479aac95015a4343b}{attention and resource archive}
+contains the analytical checks, frozen replay, circuit counts and
+article resampling code. Appendix~\ref{app:methods} maps the studies
+to the relevant directories. Table 8 uses the team's separate
+two-stage readout study. We report its aggregate results here.
+\begingroup\small
+\newcommand{\arx}[1]{\href{https://arxiv.org/abs/#1}{arXiv:#1}}
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt}
+\bibitem{guo} N. Guo et al. Quantum Transformer: Accelerating model inference via quantum linear algebra. \arx{2402.16714v3}.
+\bibitem{song} Z. Song, J. Xue, J. Zhang and L. Zhang. Sublinear time quantum algorithm for attention approximation. ICLR, 2026. \arx{2602.00874}.
+\bibitem{linear} A. Katharopoulos, A. Vyas, N. Pappas and F. Fleuret.
+Transformers are RNNs: Fast autoregressive transformers with linear attention.
+ICML, 2020. \arx{2006.16236}.
+\bibitem{vitality} J. Dass et al. ViTALiTy: Unifying low-rank and sparse approximation for vision transformer acceleration with a linear Taylor attention. \arx{2211.05109}.
+\bibitem{shift} T. C. Nauen, S. Palacio and A. Dengel. TaylorShift: Shifting the complexity of self-attention from squared to linear (and back) using Taylor-softmax. \arx{2403.02920}.
+\bibitem{expand} Z. Huang. Expanding attention: A Taylor-series route to linear-time transformers with a fixed number of recurrent states. \arx{2610.20637}.
+\bibitem{alman} J. Alman and Z. Song. Fast attention requires bounded entries. \arx{2302.13214}.
+\bibitem{chen} J. Y. Chen et al. Towards tight bounds for streaming attention. \arx{2606.07205}.
+\bibitem{widths} R. A. DeVore, R. Howard and C. Micchelli.
+\href{https://research.ibm.com/publications/optimal-nonlinear-approximation}{Optimal nonlinear approximation}. Manuscripta Mathematica 63, 1989.
+\bibitem{he} J. He and D. Yu. Append-observational geometry and nonlinear widths of softmax attention states. \arx{2611.38381}.
+\bibitem{klp} I. Kerenidis, J. Landman and A. Prakash. Quantum algorithms for deep convolutional neural networks. \arx{1911.01117}.
+\bibitem{duerr} C. D\"urr and P. H{\o}yer. A quantum algorithm for finding the minimum. \arx{quant-ph/9607014}.
+\bibitem{boyer} M. Boyer, G. Brassard, P. H{\o}yer and A. Tapp.
+Tight bounds on quantum searching. \arx{quant-ph/9605034}.
+\bibitem{amplify} G. Brassard, P. H{\o}yer, M. Mosca and A. Tapp.
+Quantum amplitude amplification and estimation. \arx{quant-ph/0005055}.
+\end{thebibliography}
+\endgroup

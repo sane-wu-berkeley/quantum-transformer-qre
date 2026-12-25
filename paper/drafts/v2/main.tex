@@ -1,0 +1,117 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\loss}{\Delta\mathrm{NLL}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{1.4em}
+\raggedbottom
+\begin{document}
+\noindent{\small Manuscript for coauthor review \hfill 25 December 2026}
+\begin{center}
+{\LARGE\bfseries What survives score normalization\\[3pt] in quantum attention?}\\[9pt]
+{\large Phillip Kerger \quad Zitian Ni \quad Sane Wu}\\[3pt]
+University of California, Berkeley
+\end{center}
+\begin{abstract}
+How much can an attention head learn when it gives nearly equal
+weight to every token? We trained 216 networks to count marked
+items or retrieve a value by its key. With a global score normalization
+allowed by a quantum transformer design, accuracy averaged 95.82\%
+on counting and 6.03\% on recall. Chance on recall was 6.25\%.
+A modified decoder that amplified small differences reached 86.72\%
+recall with aligned initial weights. A classical linear approximation
+retained 86.67\%. We prove why this can work and where it fails.
+For $n$ scores of magnitude at most $1/n$ and amplification by $n^2$,
+linear moments can leave a constant error. Adding quadratic moments
+reduces worst-case error to order $1/n$. We give a matching bound
+for continuous summaries of the values when the keys remain available.
+On pretrained models, rescaling often changed the prediction much
+more than approximating the rescaled model did. In a separate
+simulation, none of four readout budgets met both the CPU deadline
+and a 95\% token agreement target.
+\end{abstract}
+
+\section{Introduction}
+Suppose a prompt lists 64 keys, each paired with a value. The last
+token asks for the value attached to one key. A second task asks what
+fraction of the items carry a mark. A running average is a natural
+solution to the second task. It throws away exactly the association
+that the first task needs.
+
+Both tasks use the same attention operation. What changes is how much
+the query can favor one position. In the formulation of Guo et
+al.~\cite{guo}, the scales used to load matrices into a quantum
+circuit also enter the attention scores. With one permissible choice
+of scales, the largest visible weight at length 256 is at most
+$e^{2/256}\simeq1.00784$ times the smallest. The key can still
+influence the answer. The question is whether the next layer can
+use such a small difference.
+
+We train matched models to isolate this effect. We then give a
+classical decoder the same task and ask how much information it
+needs to retain. Finally, we examine the cost of preparing and
+reading a state when a classical decoder needs the result.
+\newpage
+\section{Three comparisons}
+\paragraph{Selection.}
+We train two networks on the same examples from the same initialization.
+One uses the global normalization defined below. The other divides
+dot products by the square root of the head width. We compare test
+accuracy after training. Replacing the score rule in a frozen network
+answers a different question, so we also report those results separately.
+
+\paragraph{Simulation.}
+We freeze a model and replace only its attention calculation. We measure
+how much its predictions change. In a modified network, we can also
+compare the modified predictions with those of the original checkpoint.
+We call the original checkpoint's calculation \emph{native attention}.
+For distributions $P,Q$ on the same vocabulary, total variation
+$\TV(P,Q)=\tfrac12\sum_x|P(x)-Q(x)|$ measures how much probability
+mass must move to turn one distribution into the other. We report
+changes in negative log likelihood (NLL) in nats per target.
+
+\paragraph{Access and output.}
+When a quantum state is the requested output, we compare two ways
+to prepare it. When a decoder needs a classical vector, we compare
+with a classical scan of the cache. When it needs a token, we ask
+whether a reconstruction procedure meets a fixed time and agreement
+target. Each comparison has its own baseline.
+
+\subsection{Relation to earlier work}
+Guo et al.~\cite{guo} formulate a quantum transformer in terms of
+matrix encodings. We use their classical target and specify the
+loading choice. Song et al.~\cite{song} allow preprocessing and
+exploit low statistical dimension. Their assumptions differ from
+the explicit lookup circuit we study.
+
+Linear attention stores running sums of feature products
+\cite{linear}. First-order Taylor attention appears in
+ViTALiTy~\cite{vitality}. TaylorShift~\cite{shift} gives a quadratic
+construction. Higher orders use symmetric tensor features
+\cite{expand}. We use these constructions to ask a converse question.
+If the next layer amplifies a weak signal, how many real numbers
+must a continuous summary of the values retain?
+
+The distinction between bounded and large scores also appears in
+complexity results for full attention~\cite{alman}. Streaming
+algorithms measure space under explicit accuracy and data access
+assumptions~\cite{chen}. Our lower bound uses a continuous encoding
+of real values, following the nonlinear approximation approach of
+DeVore, Howard and Micchelli~\cite{widths}. It counts coordinates.
+It gives no bit lower bound for discontinuous or quantized encoders.
+He and Yu~\cite{he} study how future appends distinguish histories.
+Here we fix the keys and ask how well one can answer a single
+query after compressing the values. The score scale shrinks with
+length and the output gain can grow.
+\input{selection}
+\input{theory}
+\input{experiments}
+\input{readout}
+\input{references}
+\appendix
+\input{appendices}
+\end{document}

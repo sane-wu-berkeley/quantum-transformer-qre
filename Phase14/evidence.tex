@@ -1,0 +1,140 @@
+\parthead{14C \quad / \quad CONTROLLED TEST}{Two lists that a linear rule cannot separate}
+For $n=16,32,\ldots,16384$ (powers of two), repeat the four entries
+below equally often. Use $q=1$, gain $n^2$ and a positive label for
+the displayed values. Negate every value to get the other label.
+Shuffle the pairs together, using 64 permutations per case and length.
+Predict the sign of the output, breaking ties in favor of the positive class.
+
+\begin{center}
+\begin{tabular}{@{}lllrr@{}}
+\toprule
+Case & Keys & Positive values & Linear & Quadratic\\
+\midrule
+Symmetric & $(-1,0,0,1)$ & $(1,-1,-1,1)$ & 50\% & 100\%\\
+Asymmetric & $(-1,0,\frac12,\frac12)$ & $(1,-3,1,1)/4$ & 50\% & 100\%\\
+Control & $(-1,0,0,1)$ & $(-1,0,0,1)$ & 100\% & 100\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+The exact rule scored 100\% in each case. These are algebraic tests.
+Shuffling checks the implementation, without creating independent
+samples. The two difficult pairs have identical zero sums of $v$ and
+$kv$ under both labels. Any decoder restricted to those sums and the keys
+has balanced accuracy at most 50\%. The control has a nonzero linear
+signal. A full network could transmit information through another path.
+
+\subh{Absolute error matters even when the sign is right}
+In the symmetric case the positive target is
+$n^2\tanh^2(1/(2n))\to1/4$. Even symmetry cancels the cubic term,
+so the quadratic error decays unusually fast. For the asymmetric pair,
+the signed third moment is $-3/64$. Its quadratic error is
+$1/(128n)+O(n^{-2})$, which exhibits the worst-case order.
+
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+&\multicolumn{2}{c}{Symmetric error}&\multicolumn{2}{c}{Asymmetric error}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+$n$ & Linear & Quadratic & Linear & Quadratic\\
+\midrule
+64 & .249990 & $5.09\times 10^{-6}$ & .046752 & $1.21\times 10^{-4}$\\
+256 & .249999 & $3.18\times 10^{-7}$ & .046844 & $3.05\times 10^{-5}$\\
+1,024 & .250000 & $1.99\times 10^{-8}$ & .046867 & $7.63\times 10^{-6}$\\
+16,384 & .250000 & $7.76\times 10^{-11}$ & .046875 & $4.77\times 10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\smallnote{References use 72-digit decimal arithmetic. The polynomial rules
+normalize their own weights, whereas the proof uses the exact denominator.
+Both conventions achieve the same order here. At 256 tokens, storing
+only the unnormalized exponentials in binary16 erased the symmetric
+signal. Storing the two exactly representable moments instead yielded
+$0.24999905$ with double-precision arithmetic thereafter.}
+\clearpage
+\parthead{14C \quad / \quad FUTURE TOKENS}{When keeping the average pays off}
+At each length take $H=n/2$. The prefix uses keys $-1,0,1$ in nearly
+equal counts, with remaining copies assigned to zero. Assign one
+independent uniform value in $[-1,1]$ to each group. Reuse the same
+4,096 triples across lengths. Both possible suffixes contain values zero
+and keys all $-1$ or all $+1$. Test queries $-1,1/2,1$.
+
+Keep the first centered moment at $8+\log_2 n$ bits and the second at
+8 bits. Vary only storage of the prefix mean. The third rule uses
+$8+\lceil\log_2 H\rceil$ bits for it. Each $t$-bit grid has step $4/2^t$
+and includes zero. All three rules evaluate the same degree-two
+normalized polynomial using (2). The target uses exact softmax evaluated
+in double precision with the constant term removed before summation.
+
+\begin{center}
+\input{results/cut_plot}
+\end{center}
+\smallnote{Both axes are logarithmic. Each point summarizes 4,096 per-input
+maxima over two suffixes and three queries. Lines connect tested lengths.}
+
+At $n=16{,}384$, median error was 998.38 when the mean was discarded,
+16.04 with an eight-bit mean, and 0.00489 with a 21-bit mean. In the
+last condition the entire message used 51 bits. The largest observed
+error was 0.00969. With no suffix, storing the mean made no difference.
+
+\subh{Noise before amplification}
+On the positive symmetric example, adding Gaussian noise of standard
+deviation $\sigma$ to the residual before multiplying by $n^2$ gives
+sign accuracy $\Phi(F/(n^2\sigma))$, where $\Phi$ is the standard
+normal distribution function. At $\sigma=10^{-6}$ the observed rate
+fell from 100\% at $n=256$ to 59.33\% at 1,024 and 50.61\% at 4,096
+(20,000 draws each). At $\sigma=0.1/n^2$, the rate at 4,096 was
+99.35\%. These are injected errors. A circuit could have a different
+noise distribution or correlations.
+\clearpage
+\parthead{14C \quad / \quad FROZEN ACTIVATIONS}{Does the quadratic term still help after rounding?}
+We used the original 32 CNN/DailyMail news prompts for each model.
+At lengths 64, 128 and 256, we took the last query and all visible
+keys and values from every causal head. We normalized each vector
+separately to unit length, leaving zeros unchanged. Only the diagnostic
+used $q^\top k_i/n$ and gain $n^2$. The network continued with its
+own attention. The patched and original final logits agreed exactly
+in these runs.
+
+Each cell below is the mean Euclidean error against exact centered
+attention at length 256. We average the heads within each article
+and then the articles equally. L and Q denote the linear and quadratic
+rules. Both use their own polynomial denominator.
+\begin{center}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+First moment & Rule & Pythia-160M & OPT-125M & SmolLM2-135M\\
+\midrule
+Double & L & .001120 & .003446 & .002056\\
+       & Q & .00000106 & .00000234 & .00000119\\
+\addlinespace
+8 bits & L & 1.26899 & 3.32051 & 2.61740\\
+       & Q & 1.26900 & 3.32316 & 2.61780\\
+\addlinespace
+16 bits & L & .036109 & .036380 & .036112\\
+        & Q & .036073 & .036162 & .036008\\
+\addlinespace
+20 bits & L & .002656 & .004219 & .003216\\
+        & Q & .002248 & .002250 & .002252\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Rounding can dominate the degree.} With eight bits, the mean
+error was slightly higher for Q in every model at this length. At 20 bits
+Q improved on L for every article in all three models. Mean paired
+reductions in units of $10^{-3}$ were 0.408 [0.386, 0.431] for Pythia,
+1.969 [1.905, 2.033] for OPT and 0.964 [0.915, 1.010] for SmolLM2.
+Brackets are marginal 95\% percentile intervals over 10,000 paired
+article resamples. The matched precision sweep was exploratory.
+
+\textbf{What the comparison costs.} Only the $64\times64$ first centered
+matrix was rounded, elementwise with step $4/2^t$. The second-order
+contraction stayed in double precision. A full symmetric quadratic
+cache would add $2{,}080\times64=133{,}120$ value coordinates per head.
+The test isolates the effect of rounding one term. It cannot establish
+equal-memory superiority, native token accuracy or speedup.
+
+\smallnote{Across three lengths, 32 documents and $144+144+270$ heads,
+the two capture runs agreed on all 53,568 common rows. The prefixes
+share tokens and articles. They do not constitute 53,568 independent trials.}
+\clearpage

@@ -1,0 +1,299 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\loss}{\Delta\mathrm{NLL}}
+\newcommand{\norm}[1]{\lVert#1\rVert_2}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{1em}
+\setlength{\emergencystretch}{1.4em}
+\raggedbottom
+\renewcommand{\thesubsection}{\arabic{subsection}}\begin{document}
+\noindent{\small Research note for coauthors \hfill 25 December 2026}
+\section*{Where quantum attention leaves room for a contribution}
+\textbf{The strongest question is what happens after amplification.}
+When a head gives every token nearly the same weight, a small
+residual may still identify the right item. How much must a
+classical decoder remember to recover that residual?
+
+\paragraph{What is already known.}
+Guo et al.~\cite{guo} discuss the role of the encoding scale.
+Polynomial attention already gives classical approximations.
+He and Yu~\cite{he} prove a fixed-key lower bound using the same
+topological argument as our draft. Li~\cite{li} already charges
+for coherent data access and classical output. None of those
+ideas alone is a credible priority claim.
+
+\paragraph{The candidate contribution.}
+For scores $q^\top k_i/n$, subtract the mean, then multiply by
+$n^2$. Linear moments can leave a constant worst-case error.
+Quadratic moments reduce it to order $1/n$. The sharper claim
+is that a continuous summary of the values needs at least
+$p[h+h(h+1)/2]$ real coordinates for vanishing worst-case
+error, even if the decoder retains all the keys. Here $h$ and
+$p$ are fixed key and value widths. Pages 2--4 explain where
+this claim sits in the literature. Page 5 gives the tests that
+would make it more convincing.
+
+\paragraph{How to read the evidence.}
+In the aligned retrieval experiment at length 256, the exact
+modified head reached 86.72\% accuracy and its linear replacement
+reached 86.67\%. This is the useful tension in the paper. A
+worst-case lower bound can coexist with an accurate linear
+approximation on a particular task. Those trained heads used
+spectral scaling, so the experiment does not directly test the
+$1/n$ score assumption.
+
+\paragraph{Search and checks.}
+This targeted review covers 44 records, including all 14 from
+the previous draft. We checked titles and author attribution
+against publisher, proceedings or repository records and used
+full text for key overlaps. We cite 29 journal articles, four
+conference papers and 11 works by their arXiv records. The last
+category describes the version consulted. It does not rule out
+publication elsewhere. The accompanying CSV links each record
+to its role. This search cannot establish priority.
+
+% ---- related.tex ----
+\clearpage
+\subsection{How much can a normalized head select?}
+A quantum circuit can represent a matrix after dividing it by a scale
+large enough to bound its operator norm. Where that division happens
+matters. Multiplying the output of a linear map by the same scale
+recovers the original answer. Multiplying the output of softmax by
+a constant cannot recover the original weight ratios.
+
+Guo et al.~\cite{guo} explain in Appendix B how the encoding scale
+can serve as the divisor inside softmax. They leave room for different
+encodings. We study one choice that uses the Frobenius norm of the
+whole input. Other designs, including the parameterized vision
+circuits of Cherrat et al.~\cite{vision}, implement different maps.
+Even within softmax attention, the requested computation varies.
+Song et al.~\cite{song} preprocess data to answer approximate row
+queries when the kernel has favorable statistical dimension.
+Li~\cite{li} charges for data movement and classical reporting across
+a causal head, including backward gradients. A decoder with one new
+query has fewer rows over which to spread that work.
+
+\paragraph{A test that separates averaging from retrieval.}
+Hahn~\cite{hahn} shows how the influence of a single symbol can
+decrease with length under fixed assumptions on the network.
+The distinction between hard selection, averaging over ties and
+softmax also matters for expressivity \cite{merrill,hard}.
+Liu et al.~\cite{lost} find that a language model's retrieval
+accuracy can vary with the location of the relevant text.
+A failure to recall one item therefore has several possible causes.
+
+We compare counting and retrieval with matched training runs.
+An average preserves a fraction. To retrieve a value by key, a
+model must preserve the association between the two. A small
+change in weight can carry that information if a later operation
+amplifies it. We therefore also study a separate model with a gain that grows with length. This modification falls outside a fixed
+sensitivity argument.
+
+\paragraph{What a classical approximation must match.}
+Linear attention accumulates key features and their products with
+values \cite{linear}. ViTALiTy uses a first-order Taylor term with
+a sparse correction \cite{vitality}. TaylorShift reorganizes a
+quadratic rule \cite{shift}. Huang extends the expansion to higher
+orders \cite{expand}. These constructions supply natural baselines.
+We ask how well even the best decoder can use a fixed collection
+of these sums when a subsequent layer magnifies the error.
+
+\clearpage
+\subsection{How much information must the decoder retain?}
+Three questions about memory have different answers. How quickly
+can we compute all rows? How much state must we update as tokens
+arrive? How many numbers suffice to answer a later query if the
+keys are still available?
+
+Alman and Song~\cite{alman} relate the time for full attention to
+entry bounds. Chen et al.~\cite{chen} study space in a stream.
+Zweiger et al.~\cite{match} fit a compact cache that reproduces
+attention outputs and mass on reference queries. We allow a single
+summary after the entire list has arrived. The decoder can read
+every key again. It must handle any query in the unit ball,
+including one absent from a calibration set. This assumption
+makes the cost of retaining values easier to isolate.
+
+\paragraph{The closest lower bound.}
+A continuous encoder changes its stored numbers continuously as
+the input changes. Nonlinear approximation theory asks how few
+such numbers can describe a family to given accuracy
+\cite{widths}. Stability can impose additional requirements on
+both maps \cite{stable}. For set functions, Wagstaff et
+al.~\cite{sets} show that a small latent dimension can prevent
+universal approximation by sums of features.
+
+He and Yu~\cite{he} already treat fixed keys and variable scalar
+values in Section III.C. Their Theorem 10 chooses a finite set
+of queries and uses the Borsuk--Ulam theorem to find opposite
+values with the same encoding. The inverse response matrix
+then bounds the error. Their Theorem 12 gives a spectral benchmark
+for an ellipsoid of values. Their subsequent work~\cite{horizon}
+asks when new tokens reveal differences in normalization mass.
+The fixed-key argument alone is a direct precedent for our proof.
+
+\paragraph{What changes as the scores shrink?}
+If each score is $q^\top k_i/n$, all rows approach the same
+average. A rank test at a fixed length cannot tell us how fast
+the remaining directions disappear. Barthelm\'e and
+Usevich~\cite{flat} analyze related eigenvalue scales for kernel
+matrices as the points approach one another. In our setting
+$e^{q^\top k/n}$ equals a Gaussian kernel on the scaled points
+times separate row and column factors. This explains why
+polynomials appear in both analyses.
+
+We subtract the mean and multiply the residual by $g_n$.
+Centering removes the constant feature. We ask which polynomial
+degrees remain necessary for vector values as $n$ increases.
+Theorem 2 gives upper and lower rates for fixed dimensions and a
+fixed number of stored real coordinates. It leaves the storage
+of keys, numerical precision and online updates unpriced.
+
+\clearpage
+\subsection{What does an attention calculation cost?}
+Quantum learning algorithms differ in how they receive data and
+what the next operation consumes \cite{qml}. A linear solver,
+for example, can encode its answer in a state \cite{hhl}. A
+decoder that needs a list of numbers must do additional work.
+Tang~\cite{tang} showed how comparable classical sampling access
+alters a speedup claim for principal component analysis.
+Arrazola et al.~\cite{practice} measured the practical cost of
+related classical algorithms. Even the examples available to
+a learner can change a comparison \cite{power}. We give the two
+implementations the same classical query, keys and values when
+counting lookup work.
+
+\paragraph{Access.}
+Quantum random access memory supports coherent queries to stored
+data \cite{qram}. Noise resilience in a routing circuit
+\cite{hann} and the cost of controlling it \cite{crit} address
+separate engineering questions. Signal processing, qubitization
+and singular value transformation explain how to act on an
+encoded operator \cite{qsp,qubit,unify}. A count of uses of that
+operator leaves its implementation open.
+
+For a classical list we compare direct preparation \cite{direct}
+with a fixed SelectSwap schedule \cite{low}. The workspace matters
+because extra qubits can reduce circuit depth \cite{yuan}. A
+black-box amplitude oracle \cite{bausch} or a piecewise description
+of the amplitudes \cite{piece} could change this comparison.
+We also separate the ideal queries needed to find a score shift
+and amplify success \cite{duerr,boyer,amplify} from the gates
+that supply one such query.
+
+\paragraph{Output.}
+Kerenidis et al.~\cite{klp} estimate magnitudes and signs to
+recover classical coordinates. Reconstructing a state to a given
+error \cite{haah} and predicting a collection of observables
+\cite{shadow} ask for different information. Neither objective
+alone determines whether a decoder selects the same token.
+Two almost equal top scores can switch order after a small error.
+We therefore compare token agreement and a CPU deadline for a
+specified readout procedure. The time projection depends on
+the hardware assumptions \cite{cross}.
+
+\paragraph{The question we test.}
+Can a scale that simplifies quantum implementation preserve
+retrieval, and how much classical information does the surviving
+signal require? We measure the cost of changing the model first.
+We then measure the cost of approximating that changed model.
+We report the native discrepancy separately whenever the original prediction is the target.
+
+
+
+\clearpage
+\section*{What would change our assessment?}
+\paragraph{1. Try to derive Theorem 2 from earlier results.}
+Start with He and Yu's Theorems 10--12 \cite{he}. Use a fixed
+grid of queries and keys and put $t=1/n$. The identity
+\[
+ e^{t x^\top y}= e^{t\|x\|^2/2}
+ e^{-t\|x-y\|^2/2}e^{t\|y\|^2/2}
+\]
+connects their response matrix to the flat Gaussian matrices
+studied by Barthelm\'e and Usevich \cite{flat}. Check how their
+norms and domain change when the keys repeat, the constant
+direction disappears and each value has $p$ components. If
+the existing results gives the rate immediately, present
+the theorem as an application. The proof in Appendix B already
+gives a short direct route. Its brevity makes this check important.
+
+\paragraph{2. Make the predicted failure visible.}
+Use one balanced recall problem in which opposite labels have
+identical means and identical linear moments. Half the keys
+are zero, a quarter are $+1$ and a quarter are $-1$. Give the
+zero keys value $-1$ and the others $+1$. Reverse all values
+for the other label. Shuffle positions. Fix the query at one,
+use $k_i/n$ as scores and test the centered output with gain
+$n^2$. The two exact outputs tend to $\pm1/4$. A decoder that
+sees only the first two sums cannot distinguish them. Compare
+the exact output, linear and quadratic rules across lengths
+and precisions. Use absolute error as well as sign accuracy.
+This is a proposed diagnostic. A full network could bypass the
+restriction through its residual path, so test the isolated head first.
+
+\paragraph{3. Use identical prompts for the resource comparison.}
+For each example, save the native distribution, the exact distribution after rescaling and its classical approximation. Report all three paired distances.
+For the best alternative implementation in scope, state whether
+it returns one row or all rows and how many queries reuse the
+loaded data. Include preparation and readout at matched accuracy.
+Li's whole-head cost \cite{li} cannot be compared directly with
+one incremental row. Reconcile Table 8 with the raw timing logs
+before treating that table as independent evidence.
+
+\paragraph{Editorial judgment.}
+Lead with the difference between typical retrieval and worst-case
+memory. Keep the circuit counts conditional. The present evidence
+does not settle whether other quantum attention designs are useful.
+\clearpage
+% ---- sources.tex ----
+\begingroup\small\raggedright\begin{thebibliography}{99}\setlength{\itemsep}{4pt}
+\bibitem{guo} Guo et al. \href{https://arxiv.org/abs/2402.16714v3}{Quantum Transformer: Accelerating model inference via quantum linear algebra}. \emph{arXiv:2402.16714v3} (2025).
+\bibitem{vision} Cherrat et al. \href{https://doi.org/10.22331/q-2024-02-22-1265}{Quantum Vision Transformers}. \emph{Quantum} (2024).
+\bibitem{song} Song et al. \href{https://arxiv.org/abs/2602.00874}{Sublinear Time Quantum Algorithm for Attention Approximation}. \emph{ICLR} (2026).
+\bibitem{li} Li. \href{https://arxiv.org/abs/2612.38629}{Quantum Search-Assisted Sampled Attention: Paid Classical Access, Batched Coherent Evaluation, and Complexity Bounds}. \emph{arXiv:2612.38629} (2026).
+\bibitem{hahn} Hahn. \href{https://doi.org/10.1162/tacl_a_00306}{Theoretical Limitations of Self-Attention in Neural Sequence Models}. \emph{TACL} (2020).
+\bibitem{merrill} Merrill et al. \href{https://doi.org/10.1162/tacl_a_00493}{Saturated Transformers are Constant-Depth Threshold Circuits}. \emph{TACL} (2022).
+\bibitem{hard} Pérez et al. \href{https://jmlr.org/papers/v22/20-302.html}{Attention is Turing-Complete}. \emph{JMLR} (2021).
+\bibitem{lost} Liu et al. \href{https://doi.org/10.1162/tacl_a_00638}{Lost in the Middle: How Language Models Use Long Contexts}. \emph{TACL} (2024).
+\bibitem{linear} Katharopoulos et al. \href{https://arxiv.org/abs/2006.16236}{Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention}. \emph{ICML} (2020).
+\bibitem{vitality} Dass et al. \href{https://arxiv.org/abs/2211.05109}{ViTALiTy: Unifying Low-rank and Sparse Approximation for Vision Transformer Acceleration with a Linear Taylor Attention}. \emph{arXiv:2211.05109} (2022).
+\bibitem{shift} Nauen et al. \href{https://arxiv.org/abs/2403.02920}{TaylorShift: Shifting the Complexity of Self-Attention from Squared to Linear (and Back) using Taylor-Softmax}. \emph{arXiv:2403.02920} (2024).
+\bibitem{expand} Huang. \href{https://arxiv.org/abs/2610.20637}{Expanding Attention: A Taylor-Series Route to Linear-Time Transformers with a Fixed Number of Recurrent States}. \emph{arXiv:2610.20637} (2026).
+\bibitem{alman} Alman and Song. \href{https://arxiv.org/abs/2302.13214}{Fast Attention Requires Bounded Entries}. \emph{NeurIPS} (2023).
+\bibitem{chen} Chen et al. \href{https://arxiv.org/abs/2606.07205}{Towards Tight Bounds for Streaming Attention}. \emph{arXiv:2606.07205} (2026).
+\bibitem{match} Zweiger et al. \href{https://proceedings.mlr.press/v306/zweiger26a.html}{Fast KV Compaction via Attention Matching}. \emph{ICML} (2026).
+\bibitem{widths} DeVore, Howard and Micchelli. \href{https://doi.org/10.1007/BF01171759}{Optimal nonlinear approximation}. \emph{Manuscripta Mathematica} (1989).
+\bibitem{stable} Cohen et al. \href{https://doi.org/10.1007/s10208-021-09494-z}{Optimal Stable Nonlinear Approximation}. \emph{Foundations of Computational Mathematics} (2022).
+\bibitem{sets} Wagstaff et al. \href{https://jmlr.org/papers/v23/21-0730.html}{Universal Approximation of Functions on Sets}. \emph{JMLR} (2022).
+\bibitem{he} He and Yu. \href{https://arxiv.org/abs/2611.38381}{Append-Observational Geometry and Nonlinear Widths of Softmax Attention States}. \emph{arXiv:2611.38381} (2026).
+\bibitem{horizon} He and Yu. \href{https://arxiv.org/abs/2612.10650}{Finite-Horizon Observability and Streaming Complexity of Softmax Attention}. \emph{arXiv:2612.10650} (2026).
+\bibitem{flat} Barthelmé and Usevich. \href{https://doi.org/10.1137/19M129677X}{Spectral Properties of Kernel Matrices in the Flat Limit}. \emph{SIAM Journal on Matrix Analysis and Applications} (2021).
+\bibitem{qml} Biamonte et al. \href{https://doi.org/10.1038/nature23474}{Quantum machine learning}. \emph{Nature} (2017).
+\bibitem{hhl} Harrow et al. \href{https://doi.org/10.1103/PhysRevLett.103.150502}{Quantum Algorithm for Linear Systems of Equations}. \emph{Physical Review Letters} (2009).
+\bibitem{tang} Tang. \href{https://doi.org/10.1103/PhysRevLett.127.060503}{Quantum Principal Component Analysis Only Achieves an Exponential Speedup Because of Its State Preparation Assumptions}. \emph{Physical Review Letters} (2021).
+\bibitem{practice} Arrazola et al. \href{https://doi.org/10.22331/q-2020-08-13-307}{Quantum-inspired algorithms in practice}. \emph{Quantum} (2020).
+\bibitem{power} Huang et al. \href{https://doi.org/10.1038/s41467-021-22539-9}{Power of data in quantum machine learning}. \emph{Nature Communications} (2021).
+\bibitem{qram} Giovannetti et al. \href{https://doi.org/10.1103/PhysRevLett.100.160501}{Quantum Random Access Memory}. \emph{Physical Review Letters} (2008).
+\bibitem{hann} Hann et al. \href{https://doi.org/10.1103/PRXQuantum.2.020311}{Resilience of Quantum Random Access Memory to Generic Noise}. \emph{PRX Quantum} (2021).
+\bibitem{crit} Jaques and Rattew. \href{https://doi.org/10.22331/q-2025-12-02-1922}{QRAM: A Survey and Critique}. \emph{Quantum} (2025).
+\bibitem{qsp} Low and Chuang. \href{https://doi.org/10.1103/PhysRevLett.118.010501}{Optimal Hamiltonian Simulation by Quantum Signal Processing}. \emph{Physical Review Letters} (2017).
+\bibitem{qubit} Low and Chuang. \href{https://doi.org/10.22331/q-2019-07-12-163}{Hamiltonian Simulation by Qubitization}. \emph{Quantum} (2019).
+\bibitem{unify} Martyn et al. \href{https://doi.org/10.1103/PRXQuantum.2.040203}{Grand Unification of Quantum Algorithms}. \emph{PRX Quantum} (2021).
+\bibitem{direct} Plesch and Brukner. \href{https://doi.org/10.1103/PhysRevA.83.032302}{Quantum-state preparation with universal gate decompositions}. \emph{Physical Review A} (2011).
+\bibitem{low} Low et al. \href{https://doi.org/10.22331/q-2024-06-17-1375}{Trading T gates for dirty qubits in state preparation and unitary synthesis}. \emph{Quantum} (2024).
+\bibitem{yuan} Yuan and Zhang. \href{https://doi.org/10.22331/q-2023-03-20-956}{Optimal (controlled) quantum state preparation and improved unitary synthesis by quantum circuits with any number of ancillary qubits}. \emph{Quantum} (2023).
+\bibitem{bausch} Bausch. \href{https://doi.org/10.22331/q-2022-08-04-773}{Fast Black-Box Quantum State Preparation}. \emph{Quantum} (2022).
+\bibitem{piece} O'Brien and Sünderhauf. \href{https://doi.org/10.22331/q-2025-07-03-1786}{Quantum state preparation via piecewise QSVT}. \emph{Quantum} (2025).
+\bibitem{duerr} Dürr and Høyer. \href{https://arxiv.org/abs/quant-ph/9607014}{A Quantum Algorithm for Finding the Minimum}. \emph{arXiv:quant-ph/9607014} (1996).
+\bibitem{boyer} Boyer et al. \href{https://arxiv.org/abs/quant-ph/9605034}{Tight Bounds on Quantum Searching}. \emph{Fortschritte der Physik} (1998).
+\bibitem{amplify} Brassard et al. \href{https://arxiv.org/abs/quant-ph/0005055}{Quantum Amplitude Amplification and Estimation}. \emph{arXiv:quant-ph/0005055} (2000).
+\bibitem{klp} Kerenidis et al. \href{https://arxiv.org/abs/1911.01117}{Quantum Algorithms for Deep Convolutional Neural Networks}. \emph{arXiv:1911.01117} (2019).
+\bibitem{haah} Haah et al. \href{https://doi.org/10.1109/TIT.2017.2719044}{Sample-Optimal Tomography of Quantum States}. \emph{IEEE Transactions on Information Theory} (2017).
+\bibitem{shadow} Huang et al. \href{https://doi.org/10.1038/s41567-020-0932-7}{Predicting many properties of a quantum system from very few measurements}. \emph{Nature Physics} (2020).
+\bibitem{cross} Babbush et al. \href{https://doi.org/10.1103/PRXQuantum.2.010103}{Focus beyond Quadratic Speedups for Error-Corrected Quantum Advantage}. \emph{PRX Quantum} (2021).
+\end{thebibliography}\endgroup
+\end{document}

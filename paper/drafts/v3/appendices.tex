@@ -1,0 +1,257 @@
+\clearpage
+\section{Two inputs with the same moments}\label{app:pair}
+Here we prove Theorem 1. The construction uses scalar keys and
+values and a final query token. It works for every sufficiently
+large length, including lengths that are not powers of two.
+\paragraph{Proof.}
+The upper bound follows from (\ref{eq:p13}) by contracting $H_j$
+against $x^{\otimes j}$ and forming the denominator from the keys.
+For the converse put $s=d+1$, $m=\lfloor(n-1)/2^s\rfloor$ and
+$c=1/\sqrt3$. For each $j=0,\ldots,s$, use $m\binom{s}{j}$
+rows with key $k_j=c(2j-s)/s$ and value
+$v_j=\sigma c(-1)^{s-j}$, with one common sign $\sigma=\pm1$.
+Pad with zero keys and values, reserving the last row for a unit
+query. Memory inputs are $(0,k_j,v_j,\sqrt{1-k_j^2-v_j^2})$,
+padding inputs are $(0,0,0,1)$, and the query is $(1,0,0,0)$.
+Coordinate projections give query, key and value, with common
+operator scale one. Global input loading yields scores $k_j/n$.
+
+The alternating binomial sum annihilates every polynomial of degree
+below $s$ by the $s$th finite difference identity. Thus $H_0$ through
+$H_d$ vanish for both signs, including the value mean. The partition
+sum $Z$ is identical and $Z/n\to1$. The binomial theorem gives
+\[
+ F_\sigma=\sigma g_n\frac{mc\,e^{-c/n}}{Z}
+       \left(e^{2c/(sn)}-1\right)^s,
+ \qquad
+ \lim_{n\to\infty}\frac{|F_\sigma|n^s}{g_n}
+ =c(c/s)^s>0.
+\]
+Identical observations force a common output distribution. Averaging
+the two absolute errors costs at least $|F_+|$ by the triangle
+inequality. The larger risk is at least this average. $\square$
+
+For $d=1$, memory keys are $-c,0,c$ with relative counts $1:2:1$.
+There are also zero-valued padding and query rows. With gain $n^2$
+the limiting magnitude is $1/(12\sqrt{3})$. The linear rule returns
+zero. Squaring the keys distinguishes the signs. The symmetry also
+cancels the odd powers in the numerator, so the quadratic error
+in Figure 1 decays faster than the worst-case rate.
+
+\paragraph{Numerical checks.}
+We evaluated the alternating sums as integers before scaling
+for $d=0,\ldots,6$ at lengths 257, 1,024 and 8,193. Every required
+moment vanished. Evaluating both expressions for the exponential
+sum with 90 decimal digits gave relative discrepancy below
+$10^{-45}$ on all 21 examples. High precision matters here because
+the alternating terms can nearly cancel.
+
+\clearpage
+\section{Proof of the continuous summary bound}\label{app:continuous}
+The upper bound appears in Theorem 2. Put $s=d+1$ and
+$D=\binom{h+s}{s}$. We first choose $D$ points $x_1,\ldots,x_D$
+in the Euclidean unit ball. Use the lattice
+\[
+ \{a/s:a\in\mathbb Z_{\ge0}^h,\ \textstyle\sum_j a_j\le s\}.
+\]
+The square matrix $U_{i,\beta}=x_i^\beta/\sqrt{\beta!}$,
+$|\beta|\le s$, is invertible. Indeed, replace the monomials by
+$\prod_j\binom{s x_j}{\beta_j}$ and order by total degree.
+Evaluation at $a/s$ vanishes unless $\beta_j\le a_j$ for every
+coordinate. The matrix is triangular with unit diagonal. This
+polynomial basis is an invertible change of the monomial basis.
+
+\paragraph{Separation.}
+For the $D$ possible queries $x_i$ define
+$E_{ij}=\exp(x_i^\top x_j/n)$. Each term in the power series
+is a positive semidefinite Gram matrix. Keeping degrees zero
+through $s$ gives
+\[
+ E\succeq U\,{\rm diag}(n^{-|\beta|})U^\top
+ \succeq n^{-s}UU^\top,\qquad
+ \lambda_{\min}(E)\ge n^{-s}\sigma_{\min}(U)^2 .
+\]
+The last factor is positive and independent of $n$. It may be
+small for large $h$ or $s$.
+
+\paragraph{Collision.}
+Repeat each key $x_j$ exactly $r=\lfloor n/D\rfloor$ times and
+pad with zero keys and values. Assign its copies the same value
+$Y_j\in\mathbb R^p$. Restrict $Y$ to $\sum_jY_j=0$ and
+$\|Y\|_F=1$. Every value has norm at most one. This is a sphere
+of dimension $p(D-1)-1\ge m$. By the Borsuk--Ulam theorem, a
+continuous map from this sphere into $\mathbb R^m$ identifies
+some $Y$ and $-Y$. Their value means are zero and their keys agree.
+
+Since $\|EY\|_F\ge n^{-s}\sigma_{\min}(U)^2$, at least one row
+has norm at least this quantity divided by $\sqrt D$. At that
+query the two true outputs are opposite. Each has norm at least
+\[
+ \frac{g_n r}{n e^{1/n}\sqrt D}\, n^{-s}\sigma_{\min}(U)^2 .
+\]
+Here $ne^{1/n}$ bounds the softmax denominator. The decoder
+receives the same summary and query in both cases. It therefore
+incurs at least this error on one of them. Since $r/n\to1/D$,
+this proves the lower bound. \hfill$\square$
+\clearpage
+\small\setlength{\parskip}{1pt}\section{Ideal row queries}\label{app:queries}
+This comparison counts calls to ideal oracles. At fixed score
+range both query costs are constant. The circuit in Table 7 pays to implement access. Here the task is to estimate the ordinary weighted sum.
+Let $N\ge1$, $z_i\in[L,U]$, $\|v_i\|_2\le1$, and
+\[
+  \mu=\frac{\sum_i e^{z_i}v_i}{\sum_i e^{z_i}},\qquad
+  R=U-L,\qquad M=\min\{N,e^R\}.
+\]
+The interval is public. A query returns the finite encoding of one pair
+$(z_i,v_i)$ or applies the reversible XOR oracle for the same record.
+We count inverse calls and allow free arithmetic. The algorithm receives
+no data-dependent advice. The endpoints are representable.
+
+\paragraph{Proposition 2.}
+For a classical vector output with Euclidean error at most $1/8$ and
+success probability at least $2/3$ on each input, the worst-case randomized
+and quantum query complexities are $\Theta(M)$ and $\Theta(\sqrt M)$.
+
+\paragraph{Upper bounds.}
+Given $B\ge\max_i z_i$, accept a uniform index with probability $e^{z_i-B}$.
+Success has probability $a=\sum_i e^{z_i}/(Ne^B)$ and yields the desired
+softmax law. For $s=1024$ independent successes the sample mean has
+mean squared error at most $1/s$, so its error exceeds $1/16$ with
+probability at most $1/4$. If $e^R\le N$, using $B=U$ gives $a\ge1/M$.
+The classical procedure caps its attempts at $\lceil32sM\rceil$, with
+failure probability at most $1/32$ by Markov's inequality. For $e^R>N$
+it scans the input.
+
+In the quantum case, when $e^R>N$ use maximum finding
+\cite{duerr} to set $B=\max_i z_i$
+with failure probability at most $1/64$ in $O(\sqrt N)$ queries.
+Clip the acceptance probability to one on every branch.
+Conditional on a correct bound we again have $a\ge1/M$.
+Let $D=\lceil2\sqrt M\rceil$ and $\sin^2\theta=a$.
+In each attempt use direct measurement with probability $1/2$.
+Otherwise apply a uniformly random number of amplification iterations
+from $0$ to $D-1$ before measurement
+\cite{boyer,amplify}.
+For $a\ge1/2$ the direct branch contributes at least $1/4$ to success.
+For $a<1/2$ the amplified branch has conditional success probability
+\[
+ \frac{1}{D}\sum_{j=0}^{D-1}\sin^2((2j+1)\theta)
+ =\frac12-\frac{\sin(4D\theta)}{4D\sin(2\theta)}
+ \ge \frac12-\frac{1}{8\sqrt2}.
+\]
+The direction of the accepted component is unchanged. Each fresh attempt
+succeeds with probability at least $1/5$ and costs at most $2D-1$ calls.
+A cap of $160s$ attempts adds failure probability at most $1/32$.
+For encoded data, allow $1/16$ for rounding the returned vector and
+$1/64$ total variation for circuit approximation. The latter follows
+by approximating each of $H$ unitary steps to operator error at most
+$1/(64H)$ and telescoping. The total failure probability is at most
+$1/4+1/32+2/64<1/3$.
+
+\paragraph{Lower bounds.}
+Distinguish the empty set from a uniformly hidden set $S$ of
+$m=\lceil Ne^{-R}\rceil$ positions. For membership bits $x_i$ set
+$z_i=L+Rx_i$ and $v_i=x_i e_1$. The first coordinate is zero in the
+empty case and $me^R/(N-m+me^R)\ge1/2$ otherwise. Threshold the
+estimate at $1/4$. Coupling on the empty transcript bounds the classical
+decision gap by $Tm/N$ for $T$ calls. For quantum algorithms, let
+$w_t(S)$ be the probability mass on $S$ before call $t$ on the empty input.
+Purify the computation and telescope the oracle differences.
+The expected final vector distance is at most
+$2\sum_t\mathbb{E}_S\sqrt{w_t(S)}\le2T\sqrt{m/N}$.
+Each decision gap is at least $1/3$ and cannot exceed this vector
+distance for its instance. Thus the classical and quantum lower bounds
+are $N/(3m)$ and $\sqrt{N/m}/6$, respectively.
+Since $M/2\le N/m\le M$, the orders match. \hfill$\square$
+
+\clearpage
+\normalsize
+\section{Experimental details and checks}\label{app:methods}
+\paragraph{Training.}
+The GPU archive uses an RTX 5090. Table 1 uses \texttt{guo\_5090}.
+We used FP32 training, AdamW with coefficients 0.9 and 0.95,
+weight decay 0.1, gradient clipping at one, and a learning rate
+that rose to 0.001 in 60 steps and fell to 0.0001 on a cosine
+schedule. The first key and query maps read disjoint coordinate
+groups containing the same key code. The readout uses the last
+row. A full specification of input construction appears in the
+archived protocol.
+
+Tables 2 and 3 use \texttt{boundary\_5090}. The modified recall model
+uses three layers, width 128, four heads and batches of 64 sequences.
+It computes the signed difference using the exponential minus one
+to avoid subtracting two rounded averages. Training used mixed
+precision with FP32 reductions. A separate FP32 training run
+for the amplified rule reached 86.49\% aligned recall on average.
+The language runs used 6,144 updates with 64 sequences of length
+256 per update. The article intervals keep the three fitted seeds
+fixed. They omit variation from training new models.
+
+\paragraph{Frozen evaluation.}
+Table 4 combines the \texttt{Phase13} news replay and the
+\texttt{qwen\_5090} and \texttt{gemma\_5090} book studies.
+The news replay uses dense polynomial weights in FP64 on FP32
+activations, then converts normalized weights to FP32 for value
+aggregation. We checked Lemma 1 on 17,856 final-position heads
+along projected trajectories. All passed with tolerance $10^{-13}$.
+The news articles come from earlier experiments. These are descriptive
+comparisons. Book targets differ across tokenizers. Table 5 uses
+\texttt{rollout\_5090} with the same pair of passages moving together
+on each book resample.
+
+\paragraph{Resource estimates.}
+Table 6 uses \texttt{Phase12/validation}. The budget comparison
+and the lookup schedule in Table 7 use \texttt{Phase11D}. For
+Table 8 we simulated multinomial counts. With true unit row $x$,
+the first stage samples $x_i^2$ and sets $a_i=\sqrt{n_i/m}$ from
+count $n_i$. The second stage samples $(x_i\pm a_i)^2/4$. We use
+the positive sign if the plus count exceeds $0.4n_i$. The three
+precision budgets use $m=\lceil36\log(768)/\delta^2\rceil$ for
+$\delta=0.1,0.03,0.01$. The CPU deadline determines the fourth. We used 12 heads,
+a feed-forward width of 3,072, centered unit rows and dot products
+divided by 128 times the largest squared Frobenius norm of the head
+projections in that layer.
+The readout simulation assumes controlled preparation with a
+consistent phase. Its execution time never enters the projection.
+\newpage
+\clearpage
+\section{A separate score sweep on two frozen models}
+We compare three next-token distributions on the same prefix.
+$P_1$ uses native scores, $P_0$ replaces attention by the visible
+mean, and $P_t$ multiplies native scores by $t$ before softmax.
+For observed token $y$, define
+\[
+ D_0(t)=\tfrac12\sum_x|P_t(x)-P_0(x)|,\qquad
+ \loss(t)=\log P_1(y)-\log P_t(y).
+\]
+Small $D_0$ indicates that the mean reproduces the modified model.
+Positive $\loss$ means the modification assigned less probability to
+the observed token. The two quantities use different references.
+
+We evaluated frozen DistilGPT2 and GPT-2 Small on one target from
+each of 20 WikiText-2 articles with 256 tokens of context. We first
+replaced both loading scales by spectral norms. This variant allows
+effective multipliers to vary by head and input, whereas Proposition~1
+uses a global Frobenius input scale. Under spectral scaling, predictive
+TV from mean pooling averaged $0.000151$ and $0.000139$, respectively.
+Each model agreed with its mean-pooling counterpart on all 20 greedy
+choices. Yet mean loss rose from 4.16 to 13.10 nats for DistilGPT2
+and from 3.49 to 11.23 for GPT-2 Small.
+
+\begin{center}
+\includegraphics[width=\linewidth]{sweep.pdf}
+\parbox{\linewidth}{\small\textbf{Figure 2.} Paired article means at fixed score multipliers.
+Dashed lines indicate exploratory tolerances of 0.01 TV from the mean
+and 0.10 nat above native loss. The horizontal scale is linear near
+zero and logarithmic above $10^{-3}$.}
+\end{center}
+
+In the separate fixed-multiplier sweep, DistilGPT2 first came within
+0.10 nat of native loss at $t=0.75$, where its TV from mean pooling
+was 0.871. GPT-2 Small first did so at $t=0.85$, with TV 0.878.
+The largest tested multipliers within 0.01 TV of the mean were
+0.00225 and 0.00200. No tested point satisfied both conditions.
+These thresholds describe a finite grid selected on the same articles.
+They do not exclude intermediate settings or establish a population
+trade-off.
+

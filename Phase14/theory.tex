@@ -1,0 +1,186 @@
+\parthead{14B \quad / \quad THE COMMUNICATION PROBLEM}{What must survive an unknown suffix?}
+Let $k_i,q\in\R^h$ and $v_i\in\R^p$ have Euclidean norm at most one.
+Use final length $n$, scores $z_i=q^\top k_i/n$, known gain $g>0$ and
+$Z=n^{-1}\sum_i e^{z_i}$. Write $\bar v$ for the full mean. The target is
+\[
+ F(q)=\frac{g}{Z}\,\frac1n\sum_{i=1}^n e^{z_i}(v_i-\bar v).
+\]
+The encoder sees the first $N=n-H$ pairs and knows $H$. It sends a
+single fixed-length message. The decoder receives the message, all keys,
+the last $H$ values and one query. Inputs cannot depend on the coins.
+The decoder must attain Euclidean error at most $\delta>0$ with probability
+at least $\alpha>0$ for each fixed input. Public and private randomness are
+allowed. Neither computation nor temporary workspace is charged.
+
+\subh{Theorem 14.1 \quad Minimum message length}
+Fix $h,p$, an integer $L\ge1$, and $0<\alpha\le1$. Let $R=g/\delta\le n^L$,
+$0\le H\le n/2$, $a_j=\binom{h+j-1}{j}$ and $\ell(x)=\log_2\max(1,x)$.
+Uniformly over these $H,R$, as $n$ grows, the minimum number of bits is
+\[
+ \boxed{ B^*=p\sum_{j=1}^L a_j\,\ell(R/n^j)
+              +p\,\ell(RH/n^2)+O_{h,p,L,\alpha}(1). }\tag{1}
+\]
+For $g=n^2$ and fixed $\delta$, take $L=3$. Only the first degree and
+possibly the mean contribute growing terms. No continuity is required.
+
+\subh{Why the mean returns}
+Write $a=N/n$, $b=H/n$. For a nonconstant monomial $k^\beta$,
+let $A_\beta,B_\beta$ be its prefix and suffix averages, $u,w$ the
+corresponding value means, and $C_\beta,D_\beta$ the averages of
+$k^\beta(v-u)$ and $k^\beta(v-w)$ in the two groups. Direct expansion gives
+the full centered moment
+\[
+ T_\beta=a C_\beta+b D_\beta+ab(A_\beta-B_\beta)(u-w). \tag{2}
+\]
+Terms multiplied by $b$ vanish at $H=0$. The coefficient of $u$ is
+at most $2b$ before the score scaling. Its first possible contribution
+to the output is thus of order $gH/n^2$.
+
+\textbf{Uniform expansion.} Put $M=\sum_{j=1}^L a_j$. Taylor's formula gives
+\[
+ Z F/g=\sum_{1\le|\beta|\le L}\frac{q^\beta T_\beta}{\beta!\,n^{|\beta|}}
+       +r(q),\qquad \|r(q)\|\le\frac{2e^{1/n}}{(L+1)!\,n^{L+1}} .\tag{3}
+\]
+The constant term cancels. The decoder knows $Z$ exactly from the keys.
+
+\smallnote{\textbf{Example.} Take all prefix keys zero and all prefix values equal
+to $u$. Every centered prefix moment vanishes. Append $H$ copies of key one
+and value zero. With scalar query one the final answer is
+$-g ab (e^{1/n}-1)u/(a+b e^{1/n})$. This shows why a zero prefix output can
+still require memory.}
+\clearpage
+\parthead{14B \quad / \quad PROOF OF THE BIT BOUND}{Encoding and recovering the moments}
+\subh{Upper bound}
+For each coordinate of $C_\beta$ give weight $\omega=n^{-|\beta|}$.
+For each coordinate of $u$ give weight $\omega=H/n^2$. Divide $[-2,2]$
+into $2^t$ equal intervals, encode the index and return the midpoint, with
+\[
+ t=\max\{0,\lceil\log_2(64M\sqrt p\,R\omega)\rceil\}.
+\]
+Use zero bits and return zero at weight zero. All coordinates lie in this
+interval. For positive weight the vector error times its weight is at most
+$2\sqrt p\,2^{-t}\omega\le 1/(32MR)$. Formula (2) puts at most twice this
+weighted error on the mean in each term, since $b/n^j\le H/n^2$.
+After summation and multiplication by $g/Z$, rounding costs at most
+$3e^{1/n}\delta/32$. The remainder costs at most
+$2 e^{2/n}\delta/((L+1)!\,n)$, sufficient for large $n$. Summing the bits
+gives (1) up to an additive constant, deterministically for all queries.
+
+\subh{Lower bound, step 1 \quad Make the moments independently variable}
+Use the degree-$L$ grid of page 2. Split the prefix as evenly as possible
+over its $M+1$ points. Give each group one vector value. The linear
+map from these values to $(u,(C_\beta)_\beta)$ is invertible. Indeed,
+the raw moments are the transpose of the monomial matrix times the
+diagonal of group fractions applied to the values. Subtracting
+$A_\beta u$ is an invertible triangular change when $u$ is kept.
+The fractions stay bounded away from zero. Thus the inverse has bounded
+norm uniformly for large $n$. The attainable parameters contain a fixed
+cube about zero in dimension $p(M+1)$, with all value norms at most one.
+
+\subh{Step 2 \quad Choose tests before seeing the message}
+Choose $S$ distinct numbers $t$ in $[-1,1]$. For suffix $t$ take every
+new pair equal to $(t e_1,0)$. For $H=0$ these labels duplicate one test.
+Choose $J$ queries in the unit ball such that any $M$ of them interpolate
+all nonconstant monomials of degrees $1,\ldots,L$ with zero constant.
+Such sets exist. Each candidate determinant is a nonzero polynomial in
+the query coordinates by linear independence on the ball. Finitely many
+zero sets cannot cover its interior. All inverse norms are bounded by
+a fixed constant once the probes have been chosen.
+
+Take $S,J$ large enough that
+$J+(S-1)(M-1)<\alpha SJ/2$. Any subset of at least $\alpha SJ/2$
+test pairs contains at least two suffix labels with at least $M$ queries
+each. These numbers depend on the fixed dimensions and $\alpha$ alone.
+\clearpage
+\parthead{14B \quad / \quad PROOF OF THE BIT BOUND}{Why randomization cannot save the leading bits}
+\subh{Step 3 \quad If two inputs pass the same tests, they are close}
+Fix the random tapes. Consider two prefix assignments giving the same
+message and succeeding on a common set of tests of size at least
+$\alpha SJ/2$. Their keys agree, so each common test forces the true
+outputs to be within $2\delta$. For either of the two useful suffix labels,
+$Z$ also agrees. Subtract (3) and interpolate using the $M$ common
+queries for that label. Since $R\le n^L$, the Taylor remainder is
+$O(1/R)$. With $j=|\beta|$ we obtain
+\[
+ \|\Delta T_\beta(t)\|\le C n^j/R .
+\]
+The constant absorbs the inverse interpolation norms and factorials.
+Use $\beta=e_1$ in (2) and subtract the two suffix equations. The prefix
+term cancels. The separation of the two chosen $t$'s is bounded below
+by the minimum spacing of the fixed list. Since $a\ge1/2$,
+\[
+ b\|\Delta u\|\le C' n/R,\qquad
+ \|\Delta C_\beta\|\le C'' n^j/R . \tag{4}
+\]
+The second inequality follows by substitution into (2).
+For $H=0$ omit $u$ and use one suffix label.
+
+\subh{Step 4 \quad Count distinguishable inputs}
+Inside the fixed cube take a Cartesian grid of spacing $K/(R\omega)$
+per scalar of positive weight, with $K$ larger than all constants in
+(4). Keep one point whenever a step exceeds the interval length or
+the weight is zero. The log base two of the grid size $P$ equals the
+two explicit terms of (1) up to $O(1)$. By (4), two distinct points
+cannot share both a message and the same successful test set of size
+at least $\alpha SJ/2$.
+
+Draw a uniform grid point and a uniform test. Averaging over coins
+gives success at least $\alpha$. Fix one set of tapes achieving at least
+this average, including decoder randomness. The same tapes can be used
+across counterfactual tests because only their marginal success matters.
+At least an $\alpha/2$ fraction of grid points pass at least an
+$\alpha/2$ fraction of tests. Each $B$-bit message has at most $2^{SJ}$
+distinct sets of successful tests. Thus
+\[
+ 2^B\,2^{SJ}\ge (\alpha/2)P .
+\]
+Taking logarithms gives the lower bound. \proofend
+
+\smallnote{\textbf{Why this step matters.} Requiring success on every query at once
+would rule out some randomized encoders. The counting argument uses
+only the stated guarantee on each fixed query. Its additive constant
+can be large even in low dimensions.}
+\clearpage
+\parthead{14B \quad / \quad SCOPE AND EXTENSIONS}{What changes in a stream?}
+\subh{Continuous state for a single cut}
+Fix $h,p,m$ and set $L=m+2$. Sort the weights on page 4 in decreasing
+order, each repeated $p$ times. Write $w_*$ for the $(m+1)$st.
+The minimax error for a continuous prefix encoder into $\R^m$ and any
+deterministic decoder is $\Theta(gw_*)$ uniformly for $H\le n/2$.
+
+Store the $m$ largest coordinates exactly and set the others to zero.
+Equations (2)--(3) give the upper bound. For the lower bound, vary the
+first $m+1$ coordinates over a small fixed sphere in the attainable cube
+on page 4. Some antipodes share a message. If both have error at most
+$E$ on all tests, the interpolation proof of (4), with the remainder
+retained, bounds every weighted coordinate difference by
+$C(E/g+n^{-L-1})$. At least one difference has constant magnitude and
+weight at least $w_*$. Since $w_*\ge n^{-(m+1)}$, the remainder is
+negligible. At $H=0$ this recovers Theorem 2 independently. \proofend
+
+\subh{One pass over the values}
+When $H=\lfloor n/2\rfloor$, the mean has order $1/n$ like the linear
+terms. For $g=n^2$, vanishing worst-case error needs $pD_2$ continuous
+coordinates at this cut, compared with $p(D_2-1)$ after the final token.
+Running sums of all raw value moments through degree two, including
+the mean, attain the larger count. The clock and ordered keys are
+external. This is for fixed-width continuous updates and one final query.
+
+For digital updates with known final length, round each raw product
+(including the constant feature) to an integer multiple of $1/U$, for
+$U=\max(1,\lceil64M\sqrt p R/n\rceil)$. Sum the integers exactly.
+Centering costs at most $\sqrt p/U$ error per vector moment. Formula
+(3) bounds the propagated rounding error by $g e^{1/n} M\sqrt p/(nU)$.
+The state uses $pD_L\lceil\log_2(2nU+1)\rceil$ bits. At squared gain
+and fixed tolerance this gives $O(\log n)$ bits for fixed widths.
+Equation (1) at the halfway cut gives $\Omega(\log n)$. The leading
+constant for repeated digital updates remains open.
+
+\subh{Growing widths}
+For $h\le n/2$ take $\lfloor n/(2h)\rfloor=r$ copies of each $\pm e_i$
+with values $\pm y_i$ and pad by zeros. On $\max_i\|y_i\|=1$, a sphere
+up to radial rescaling, fewer than $ph$ continuous coordinates force an
+antipodal collision. Querying a maximizing axis exposes norm
+$2gr\sinh(1/n)/(n+2r(\cosh(1/n)-1))=\Omega(g/(nh))$.
+This lower bound is uniform in $h$. The additive constant in (1) is not.
+\clearpage

@@ -110,3 +110,10 @@ This is a first-round, algorithm-level estimate meant for comparison with Zitian
 - Phase 11A–B: `matched_comparison/`. Phase 11C and 11D: `Phase11C/` and `Phase11D/`.
 - The Overleaf summary is `latex/overleaf_upload/sane_phase9_11.tex`. Add `\input{sane_phase9_11}` to the shared document before `\end{document}`.
 - Model weights, corpora, environments and caches are excluded. See each phase's README for reproduction and limitations.
+
+## Phases 13–14 and manuscript review
+
+- [Phase 13](Phase13/README.md) studies polynomial moments for amplified attention and replays three frozen model families.
+- [Phase 14](Phase14/README.md) includes the prior-work audit, candidate finite-message theorem (14.1), matched first-moment precision sweep and reproducibility tests. The theorem and its priority still need independent review.
+- [Current manuscript v3](paper/drafts/v3/Quantum_Attention_Manuscript_v3.pdf), [literature review](paper/drafts/v3/Attention_Literature_Review.pdf) and [44-record reference audit](paper/drafts/v3/Attention_Reference_Audit.csv). Manuscript v3 predates Phase 14. Earlier drafts are archived in `paper/drafts/v1` and `paper/drafts/v2`.
+- The editable Overleaf documents and integration note are in `latex/phase14_upload/`. Full code and data are maintained here. Phase 15 review and equal-memory evaluation remain open.

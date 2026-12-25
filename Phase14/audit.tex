@@ -1,0 +1,43 @@
+\parthead{14A \quad / \quad PRIOR WORK}{Where Theorem 2 comes from}
+For fixed $h,p,m$, let $D_s=\binom{h+s}{s}$ and choose $s=d+1$ so
+$p(D_d-1)\le m<p(D_s-1)$. Theorem 2 of manuscript v3 claims worst-case
+error $\Theta(g n^{-s})$ for a continuous $m$-coordinate encoding before the
+query, with all keys available. The output is $g$ times the difference
+between the softmax average and the plain average. Here is a derivation.
+
+\subh{1. Use a fixed set of probe points}
+Take the $D_s$ points $x_a=a/s$ for nonnegative integer vectors $a$ of
+total degree at most $s$. Evaluating $\prod_i\binom{s x_i}{b_i}$ on these
+points gives a triangular matrix with ones on the diagonal in degree order.
+Thus the monomial evaluation matrix is invertible. The number of points
+stays fixed as the sequence length grows.
+
+\subh{2. Read the small eigenvalue from kernel theory}
+Set $E_{ij}=\exp(x_i^\top x_j/n)$ and $\epsilon=n^{-1/2}$. Apply
+Barthelm\'e and Usevich \cite[Thm.~6.2, Eq.~(51)]{bu} to the analytic
+kernel $K(x,y)=\exp(x^\top y)$ at $(\epsilon x_i,\epsilon x_j)$.
+Its power series is $\sum_\beta x^\beta y^\beta/\beta!$. Hence it is
+positive semidefinite and the Taylor coefficient matrix at the origin is
+diagonal with positive entries $1/\beta!$. Every required monomial block
+has full rank after removal of lower degrees. The last eigenvalue group
+therefore has positive leading constants at order $\epsilon^{2s}=n^{-s}$.
+In particular $\lambda_{\min}(E)=\Theta(n^{-s})$.
+
+\subh{3. Transfer the width argument}
+Repeat each point $r=\lfloor n/D_s\rfloor$ times, with common value
+$Y_j\in\R^p$ per group. Pad with zero keys and values. Impose
+$\sum_jY_j=0$ and $\|Y\|_F=1$. On this sphere centering changes nothing.
+The probe responses are $g\,r\,\mathrm{diag}(Z_i^{-1})EY$, where each
+softmax sum $Z_i\le n e^{1/n}$. Their Frobenius norm is at least
+$g r\lambda_{\min}(E)/(n e^{1/n})$. One row achieves at least this
+bound divided by $\sqrt{D_s}$. The sphere has dimension $p(D_s-1)-1\ge m$.
+Borsuk--Ulam forces opposite inputs to share a message, so one incurs
+at least that row error. Storing centered moments through $d$ gives the
+matching Taylor upper bound, as on page 3 with exact moments.
+
+\smallnote{\textbf{Attribution.} He and Yu \cite[Thms.~10 and 12]{hy} use this
+collision argument. Their spectral identity uses scalar values in a global
+Euclidean ball on finite probes. Applying it to all $n$ repeated entries
+would change the allowed norm. The reduction works on the fixed group
+variables and uses their proof, rather than just substituting into Eq.~(27).}
+\clearpage

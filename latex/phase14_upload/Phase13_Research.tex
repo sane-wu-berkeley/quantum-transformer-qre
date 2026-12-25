@@ -1,0 +1,306 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\setlength{\parskip}{3pt}
+\raggedbottom
+\begin{document}
+\noindent{\small Sane Wu \hfill Berkeley IEOR \quad / \quad Phase 13 \quad / \quad 25 December 2026}
+\begin{center}
+{\LARGE\bfseries How many moments does amplified\\[2pt] attention need?}
+\end{center}
+\noindent\textbf{Main result.} Suppose the visible scores are bounded by $1/n$
+and a head amplifies its departure from uniform attention by $n^2$.
+A linear Taylor cache can recover a single weak match, yet two valid
+inputs with identical linear summaries can retain a constant output
+gap. Quadratic moments suffice for vanishing worst-case absolute error.
+We prove a matching rate for each fixed moment degree, then examine
+which predictions the approximation preserves.
+
+% ---- phase13_section.tex ----
+% Requires amsmath and amssymb. The manuscript can include this file alone.
+\section{Approximating an amplified attention head}
+\label{sec:p13-moment}
+Write $z_i=x^\top k_i$ for the $n$ visible scores, with any common
+scale absorbed into $x$. Let $\|v_i\|_2\le V$, $\bar v=n^{-1}\sum_i v_i$,
+$p_i=e^{z_i}/\sum_j e^{z_j}$, and $\mu=\sum_i p_i v_i$.
+The modified head returns $F=g(\mu-\bar v)$, where $g\ge0$ is known.
+For $P_d(z)=\sum_{j=0}^d z^j/j!$, define $p^{(d)}$ by normalizing
+$P_d(z_i)$ and define $\mu_d,F_d$ analogously. Thus $F_0=0$.
+We assume nonnegative polynomial weights with positive sum.
+This holds for every degree when $|z_i|<1$ by pairing terms, and
+for degree two on the entire real line.
+
+\paragraph{Lemma 1 (row error).}
+Let $b=\max(0,\max_i z_i)$, $\bar z=n^{-1}\sum_i z_i$ and
+$M_j=n^{-1}\sum_i|z_i|^j$. Then
+\begin{equation}\label{eq:p13}
+ {\rm TV}(p,p^{(d)})\le B_d:=e^{b-\bar z}\frac{M_{d+1}}{(d+1)!},
+ \qquad \|F-F_d\|_2\le 2gVB_d .
+\end{equation}
+The unsigned output obeys the same bound with $g=1$.
+
+\paragraph{Proof.}
+For nonnegative vectors $a,c$ of positive masses $A,C$,
+\[
+ \tfrac12\|a/A-c/C\|_1
+ \le (\|a-c\|_1+|A-C|)/(2A)\le \|a-c\|_1/A.
+\]
+Taylor's remainder gives $|e^{z_i}-P_d(z_i)|\le
+e^b |z_i|^{d+1}/(d+1)!$. Jensen's inequality gives
+$\sum_i e^{z_i}\ge ne^{\bar z}$. The value error follows by
+the triangle inequality because the uniform term cancels. $\square$
+
+\paragraph{A test for linear accuracy.}
+Let $r=\|z\|_2$. For $V>0$ the linear error in units of $V$ is bounded by
+$g e^{r(1+1/\sqrt n)}r^2/n$. Thus for bounded $r$ and $g=O(n^2)$,
+$r^2=o(1/n)$ suffices. One score of order $1/n$ with all others
+zero satisfies this condition. A dense row of such scores
+may fail it. The quadratic guarantee for $|z_i|\le1/n$ is
+\[
+ \|F-F_2\|_2\le gVe^{2/n}/(3n^3).
+\]
+
+\paragraph{Which scale is available?}
+Unit input rows, global Frobenius input scale $\sqrt n$, and a common
+operator bound on query and key weights give $|z_i|\le1/n$ by
+Cauchy--Schwarz. Normalizing projected scores by
+$\|Q\|_F\|K\|_F$ gives only $r\le\|q\|_2/\|Q\|_F\le1$ in general.
+The latter needs its own row estimates. A constant shift of logits
+preserves softmax but changes a Taylor approximation.
+
+\clearpage
+\subsection{A matching lower bound for moment summaries}
+For fixed $d\ge0$, suppose the decoder knows the current query,
+length, scale, gain and keys. Its only information about the values
+consists of the tensors
+\[
+ H_j=\sum_i k_i^{\otimes j}v_i^\top,\qquad 0\le j\le d .
+\]
+It may process these summaries arbitrarily, including with nonlinear
+functions. This restriction is essential. A decoder that retains the
+values, other value sketches, or an extra pass is outside this model.
+
+\paragraph{Theorem 2 (worst-case rate).}
+For $\|v_i\|_2\le1$, $|z_i|\le1/n$ and any fixed common gain $g_n>0$,
+the minimax absolute error of estimating $F$ from these summaries is
+\[
+ \inf_{\widehat F}\ \sup_{\rm admissible\ inputs}
+ \mathbb E\|\widehat F-F\|_2
+ =\Theta_d\!\left(g_n n^{-(d+1)}\right).
+\]
+The expectation permits randomized decoding. The lower bound holds
+with scalar keys and values and four-dimensional unit inputs.
+
+\paragraph{Proof.}
+The upper bound follows from (\ref{eq:p13}) by contracting $H_j$
+against $x^{\otimes j}$ and forming the denominator from the keys.
+For the converse put $s=d+1$, $m=\lfloor(n-1)/2^s\rfloor$ and
+$c=1/\sqrt3$. For each $j=0,\ldots,s$, use $m\binom{s}{j}$
+rows with key $k_j=c(2j-s)/s$ and value
+$v_j=\sigma c(-1)^{s-j}$, with one common sign $\sigma=\pm1$.
+Pad with zero keys and values, reserving the last row for a unit
+query. Memory inputs are $(0,k_j,v_j,\sqrt{1-k_j^2-v_j^2})$,
+padding inputs are $(0,0,0,1)$, and the query is $(1,0,0,0)$.
+Coordinate projections give query, key and value, with common
+operator scale one. Global input loading yields scores $k_j/n$.
+
+The alternating binomial sum annihilates every polynomial of degree
+below $s$ by the $s$th finite difference identity. Thus $H_0$ through
+$H_d$ vanish for both signs, including the value mean. The partition
+sum $Z$ is identical and $Z/n\to1$. The binomial theorem gives
+\[
+ F_\sigma=\sigma g_n\frac{mc\,e^{-c/n}}{Z}
+       \left(e^{2c/(sn)}-1\right)^s,
+ \qquad
+ \lim_{n\to\infty}\frac{|F_\sigma|n^s}{g_n}
+ =c(c/s)^s>0.
+\]
+Identical observations force a common output distribution. Averaging
+the two absolute errors costs at least $|F_+|$ by the triangle
+inequality. The larger risk is at least this average. $\square$
+
+\paragraph{Consequence.}
+For $g_n=n^2$ the linear minimax error is of constant order. The
+pair above has limiting half-gap $1/(12\sqrt3)\simeq0.04811$.
+Degree two reduces the worst-case order to $1/n$. More generally,
+for $g_n=n^\alpha$ the worst-case error vanishes if and only if
+$d+1>\alpha$ within this summary class. For the linear pair the
+memory keys are $-c,0,c$ in proportions $1:2:1$. Reversing the
+value signs preserves both the mean and the key--value cross moment.
+The squared keys distinguish the two inputs.
+
+\clearpage
+\subsection{Streaming cost and the scope of simulation}
+Let the key width be $h$, the value width be $p$, and
+$D_d=\binom{h+d}{d}$. For multi-indices $\beta$ with $|\beta|\le d$
+define $\phi_d(k)_\beta=k^\beta/\sqrt{\beta!}$. The multinomial
+theorem gives $\phi_d(x)^\top\phi_d(k)=P_d(x^\top k)$. Maintain
+\[
+ C_d=\sum_{i=1}^n\phi_d(k_i)[1,v_i^\top],\qquad
+ [a,b^\top]=\phi_d(x)^\top C_d,\qquad \mu_d=b/a .
+\]
+Each append is one outer product addition. For a sliding window,
+subtract the departing item, which must be accessible. A prefix-wide
+scalar can vary with time if folded into $x$ at query time. Changes
+to past keys that cannot be represented this way may require rebuilding.
+
+\paragraph{Accounting.}
+At fixed degree the dense implementation uses $D_d(p+1)$ stored
+scalars and order $D_d(p+1)$ work per update or query. Building
+from a cold cache costs order $nD_d(p+1)$. Norm bookkeeping, projections
+and any eviction history cost extra. At $h=p=64$ the linear summary
+stores 4,225 numbers and the quadratic summary stores 139,425.
+An ordinary KV cache stores $128n$ numbers. The quadratic summary
+first uses fewer numbers at $n=1,090$. This comparison assumes equal
+scalar precision and excludes history. It is not a latency crossover.
+
+\paragraph{Numerical precision.}
+Let $a'=a-n$ and $b'=b-n\bar v$ be contributions from positive
+degrees, accumulated directly. Then
+$F_d=g(b'-a'\bar v)/(n+a')$. This form avoids subtracting two
+nearly equal normalized outputs. If the unamplified signed vector
+has additional arithmetic error at most $\eta$, the total bound is
+$2gVB_d+g\eta$. At gain $n^2$ vanishing worst-case arithmetic error
+therefore calls for $\eta=o(n^{-2})$ unless additional cancellation
+can be established. The theorem counts real scalars, not bits.
+
+\paragraph{From rows to predictions.}
+Use the maximum Euclidean error across visible positions. Suppose
+the approximate layer $\ell$ is $L_\ell$-Lipschitz on both trajectories
+and its discrepancy on the exact trajectory is at most $\epsilon_\ell$,
+including all heads, output projection and normalization. For instance,
+before subsequent normalization, concatenated head errors $e_h$ followed
+by a projection $W$ contribute at most $\|W\|_2(\sum_h e_h^2)^{1/2}$.
+Adding and subtracting the approximate layer on the exact input gives
+$E_\ell\le L_\ell E_{\ell-1}+\epsilon_\ell$. From equal inputs,
+\[
+ E_L\le\sum_{\ell=1}^L\epsilon_\ell\prod_{j=\ell+1}^L L_j .
+\]
+For a logit map of Lipschitz constant $A$ into the maximum norm,
+a top-two gap greater than $2AE_L$ preserves the winner. No such
+constants are assumed for the checkpoints below. Over generation,
+a stepwise coupling bounds path TV by the sum of conditional TVs
+averaged on exact prefixes, capped at one. A single final-row bound
+cannot control all those prefixes.
+
+
+\clearpage
+
+% ---- evidence.tex ----
+\section{What the trained heads show}
+\paragraph{Recovering a weak match.}
+In Kerger's balanced construction, one score equals
+$\delta=1/(\sqrt2\,n)$, the rest vanish, and $\bar v=0$.
+For selected value $v_*$ the exact and linear outputs are
+\[
+ n^2\frac{e^\delta-1}{n+e^\delta-1}v_*,
+ \qquad n^2\frac{\delta}{n+\delta}v_* .
+\]
+Both tend to $v_*/\sqrt2$. Their difference is $O(1/n)$, whereas
+the mean gives zero. Figure 1 contrasts this with the dense
+degree-one pair of Theorem 2. Its quadratic error happens to decay
+as $n^{-2}$ by symmetry, faster than the worst-case $n^{-1}$ rate.
+
+\begin{center}
+\includegraphics[width=\linewidth]{phase13_comparison.pdf}
+\parbox{\linewidth}{\small\textbf{Figure 1.} Left, $g=n^2$ and spike value
+norm $1/\sqrt2$. Right, full-prefix substitutions measured against
+projected softmax, with marginal 95\% article bootstrap intervals.
+The two panels use different outputs and scales.}
+\end{center}
+
+\paragraph{An audit of the amplified checkpoint.}
+For Kerger's SSgain rule, the learned positive multiplier is included
+in $g$. For the first diagnostic batch at each length let $R$ be
+the largest score $\ell_2$ norm across heads and seeds and $\bar g$
+the mean gain. Equation~(\ref{eq:p13}) gives average head error
+ceilings in units of each row's maximum value norm
+$C_1=\bar g e^{R(1+1/\sqrt n)}R^2/n$ and $C_2=C_1 R/3$.
+These use the maximum radius to avoid assuming independence.
+
+\begin{center}\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}rrrrrrr@{}}
+\toprule
+$n$ & $R$ & $C_1$ & $C_2$ & Exact recall & Linear recall & Mean recall\\
+\midrule
+64 & .04096 & .10166 & .001388 & 99.98\% & 99.98\% & 6.15\%\\
+128 & .02158 & .05519 & .000397 & 98.99\% & 98.94\% & 6.10\%\\
+256 & .01343 & .04233 & .000189 & 86.72\% & 86.67\% & 6.12\%\\
+512 & .00855 & .03413 & .000097 & 53.21\% & 53.17\% & 6.38\%\\
+1,024 & .00538 & .02694 & .000048 & 29.26\% & 29.25\% & 6.12\%\\
+\bottomrule
+\end{tabular*}
+\end{center}
+Recall uses 2,048 aligned examples and three training seeds per length.
+At 256, linear substitution changed three of 6,144 decisions.
+The ceilings use a smaller probe set and exact arithmetic. For example, at 256
+the 9,216 probed rows have mean gain 59,254. The displayed error
+bounds are rounded to the nearest shown digit. They
+do not certify recall. In fact, the bounds tighten as exact recall
+falls. Quadratic recall was not measured on these checkpoints.
+
+\clearpage
+\section{Cross-model replay and interpretation}
+We reused 32 news articles from the earlier cross-family experiment.
+Each checkpoint processed 256 tokens per article. At every causal
+position we divided the projected dot product by the product of
+the query and key Frobenius norms on that head's visible prefix.
+We recomputed the entire model separately for exact projected
+softmax, mean, linear, quadratic and native attention. This follows
+the global projected rule in Kerger's rollout study, without
+SSgain amplification. OPT's common query scaling cancels.
+The score and normalization arithmetic used FP64 on FP32 activations,
+with weights converted to FP32 for value mixing.
+
+\begin{center}
+\parbox{\linewidth}{\small\textbf{Table 1.} Mean next-token TV to projected
+softmax. The last column gives the increase in loss from native to
+projected softmax in nats. Smaller TV means closer to the modified model.}
+\par\smallskip\small
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrr@{}}
+\toprule
+Checkpoint & Native & Mean & Linear & Quadratic & Loss increase\\
+\midrule
+Pythia-160M & .77691 & .002365 & .000306 & .000100 & 3.448\\
+OPT-125M & .90381 & .026329 & .004692 & .000585 & 5.748\\
+SmolLM2-135M & .87299 & .015170 & .001663 & .000427 & 5.436\\
+\bottomrule
+\end{tabular*}
+\end{center}
+
+Quadratic substitution matched the projected model's greedy choice
+on 96 of 96 model--article pairs. Native inference differed on 85.
+For the 17,856 final-position head rows on projected trajectories,
+all linear TV inequalities passed to numerical tolerance $10^{-13}$.
+The largest measured head TV was $1.43\times10^{-6}$ or less.
+Prediction TV also reflects changes at earlier positions and layers.
+These descriptive results reuse articles and correlated heads. We
+evaluated the polynomials densely, so the replay measures fidelity,
+not streaming speed. Independent tests compared the streaming cache
+to dense evaluation for 960 growing and sliding-window queries.
+
+\paragraph{Interpretation.}
+At 4,096 prompt tokens Kerger reports estimated TV for 1,024-token
+continuations of 0.0216 (linear) versus 0.1731 (mean) on Qwen3-4B,
+and 0.0018 versus 0.0341 on Gemma 4 E4B. These are path estimates
+from one sampled continuation per prompt. Our table measures only
+the next token. Both studies distinguish fidelity to a rescaled model
+from preservation of native predictions. Neither tests a quantum
+device or proves efficient simulation of every architecture.
+
+\paragraph{Sources and scope.}
+\small
+\href{https://arxiv.org/abs/2402.16714v3}{Guo et al., Appendix B}
+motivates the loading convention. The signed gain is a separate
+modification. See \href{https://github.com/PhillipKerger/quantum-transformer-qre/tree/ee49364b1fc17de7203bb9aeb772f0a43b41887d/boundary_5090}{Kerger's trained models}
+and \href{https://github.com/PhillipKerger/quantum-transformer-qre/tree/ee49364b1fc17de7203bb9aeb772f0a43b41887d/rollout_5090}{rollouts}.
+Related methods include \href{https://arxiv.org/abs/2211.05109}{ViTALiTy},
+\href{https://arxiv.org/abs/2403.02920}{TaylorShift} and
+\href{https://arxiv.org/abs/2610.20637}{Expanding Attention}.
+Polynomial caches are established techniques. The proposed contribution
+is the gain-dependent error characterization under an explicit restriction
+on stored value information. Priority remains open.
+
+
+\end{document}

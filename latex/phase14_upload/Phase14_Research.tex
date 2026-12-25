@@ -1,0 +1,547 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.96in,headheight=14pt,headsep=14pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,color}
+\definecolor{ink}{rgb}{.06,.20,.32}
+\definecolor{teal}{rgb}{.00,.40,.38}
+\definecolor{rust}{rgb}{.68,.24,.09}
+\definecolor{gray}{rgb}{.84,.87,.88}
+\usepackage[colorlinks=true,allcolors=teal,pdftitle={How many bits does centered attention need?}]{hyperref}
+\setlength\parindent{0pt}
+\setlength\parskip{6pt}
+\setlength\emergencystretch{1.4em}
+\newcommand{\parthead}[2]{\noindent{\small\bfseries\color{teal} #1}\par
+{\LARGE\bfseries\color{ink}#2\par}\vspace{2pt}}
+\newcommand{\subh}[1]{\par\smallskip{\bfseries\color{ink}#1}\par\nobreak}
+\newcommand{\R}{\mathbb R}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newcommand{\E}{\mathbb E}
+\newcommand{\logp}{\ell}
+\newcommand{\proofend}{\hfill$\square$}
+\newcommand{\smallnote}[1]{\par{\small #1\par}}
+\raggedbottom
+\begin{document}
+\parthead{QUANTUM ATTENTION \quad / \quad PHASE 14 \hfill 25 DECEMBER 2026}{How many bits does centered attention need?}
+{\large A proof audit and experiments for coauthor review}
+
+A head that subtracts the average value forgets a common shift in all the values.
+If a new token arrives, that shift can matter again. How many bits should the
+decoder keep for something it cannot see in the current answer?
+
+\subh{What should change in the paper}
+\textbf{A. Treat Theorem 2 as an application.}
+The earlier papers do not state our theorem verbatim. Their methods give
+the key lower bound after a short reduction. The mean constraint, repeated
+keys and vector outputs account for the remaining steps. Page 2 gives
+the derivation and explains a pitfall in applying the earlier result directly.
+
+\textbf{B. Lead with the cost of future tokens.}
+Consider an encoder that sends one message before it sees the last $H$
+tokens or the query. The decoder can read all the keys again. For scores
+$q^\top k_i/n$, squared gain and fixed positive error tolerance, our candidate
+result gives the minimum message length
+\[
+ \boxed{\displaystyle ph\log_2 n+p\log_2\max(1,H)+O(1)\quad\text{bits}.}
+\]
+Here $h$ and $p$ are fixed key and value widths, $n$ is the final length,
+and $0\le H\le n/2$. This holds even for randomized messages with a
+fixed positive success probability on each input. For one-dimensional keys and values, doubling $n$ adds one bit to the leading expression if $H=0$. It adds two when $H=n/2$. The second term pays for the prefix mean. The constant can be large. This formula
+does not price the keys or the work of producing the message.
+
+\textbf{C. Show both success and failure.}
+A balanced pair of inputs gives 50\% sign accuracy with linear moments
+and 100\% with quadratic moments. On 53,568 head outputs derived from
+three frozen models, the quadratic approximation improved on the linear
+one in double precision. At low precision the benefit sometimes disappeared.
+These are controlled head experiments, separate from the trained recall
+and next-token experiments in the draft.
+
+\subh{Status of the evidence}
+Pages 3--6 give the argument, including the limits of the online claim.
+Pages 7--9 report numerical tests. Page 10 documents data and sources.
+The new bit bound needs independent mathematical and priority review.
+It concerns a classical representation of one modified head. It gives no
+lower bound on quantum hardware cost.
+\clearpage
+
+% ---- audit.tex ----
+\parthead{14A \quad / \quad PRIOR WORK}{Where Theorem 2 comes from}
+For fixed $h,p,m$, let $D_s=\binom{h+s}{s}$ and choose $s=d+1$ so
+$p(D_d-1)\le m<p(D_s-1)$. Theorem 2 of manuscript v3 claims worst-case
+error $\Theta(g n^{-s})$ for a continuous $m$-coordinate encoding before the
+query, with all keys available. The output is $g$ times the difference
+between the softmax average and the plain average. Here is a derivation.
+
+\subh{1. Use a fixed set of probe points}
+Take the $D_s$ points $x_a=a/s$ for nonnegative integer vectors $a$ of
+total degree at most $s$. Evaluating $\prod_i\binom{s x_i}{b_i}$ on these
+points gives a triangular matrix with ones on the diagonal in degree order.
+Thus the monomial evaluation matrix is invertible. The number of points
+stays fixed as the sequence length grows.
+
+\subh{2. Read the small eigenvalue from kernel theory}
+Set $E_{ij}=\exp(x_i^\top x_j/n)$ and $\epsilon=n^{-1/2}$. Apply
+Barthelm\'e and Usevich \cite[Thm.~6.2, Eq.~(51)]{bu} to the analytic
+kernel $K(x,y)=\exp(x^\top y)$ at $(\epsilon x_i,\epsilon x_j)$.
+Its power series is $\sum_\beta x^\beta y^\beta/\beta!$. Hence it is
+positive semidefinite and the Taylor coefficient matrix at the origin is
+diagonal with positive entries $1/\beta!$. Every required monomial block
+has full rank after removal of lower degrees. The last eigenvalue group
+therefore has positive leading constants at order $\epsilon^{2s}=n^{-s}$.
+In particular $\lambda_{\min}(E)=\Theta(n^{-s})$.
+
+\subh{3. Transfer the width argument}
+Repeat each point $r=\lfloor n/D_s\rfloor$ times, with common value
+$Y_j\in\R^p$ per group. Pad with zero keys and values. Impose
+$\sum_jY_j=0$ and $\|Y\|_F=1$. On this sphere centering changes nothing.
+The probe responses are $g\,r\,\mathrm{diag}(Z_i^{-1})EY$, where each
+softmax sum $Z_i\le n e^{1/n}$. Their Frobenius norm is at least
+$g r\lambda_{\min}(E)/(n e^{1/n})$. One row achieves at least this
+bound divided by $\sqrt{D_s}$. The sphere has dimension $p(D_s-1)-1\ge m$.
+Borsuk--Ulam forces opposite inputs to share a message, so one incurs
+at least that row error. Storing centered moments through $d$ gives the
+matching Taylor upper bound, as on page 3 with exact moments.
+
+\smallnote{\textbf{Attribution.} He and Yu \cite[Thms.~10 and 12]{hy} use this
+collision argument. Their spectral identity uses scalar values in a global
+Euclidean ball on finite probes. Applying it to all $n$ repeated entries
+would change the allowed norm. The reduction works on the fixed group
+variables and uses their proof, rather than just substituting into Eq.~(27).}
+\clearpage
+
+
+
+% ---- theory.tex ----
+\parthead{14B \quad / \quad THE COMMUNICATION PROBLEM}{What must survive an unknown suffix?}
+Let $k_i,q\in\R^h$ and $v_i\in\R^p$ have Euclidean norm at most one.
+Use final length $n$, scores $z_i=q^\top k_i/n$, known gain $g>0$ and
+$Z=n^{-1}\sum_i e^{z_i}$. Write $\bar v$ for the full mean. The target is
+\[
+ F(q)=\frac{g}{Z}\,\frac1n\sum_{i=1}^n e^{z_i}(v_i-\bar v).
+\]
+The encoder sees the first $N=n-H$ pairs and knows $H$. It sends a
+single fixed-length message. The decoder receives the message, all keys,
+the last $H$ values and one query. Inputs cannot depend on the coins.
+The decoder must attain Euclidean error at most $\delta>0$ with probability
+at least $\alpha>0$ for each fixed input. Public and private randomness are
+allowed. Neither computation nor temporary workspace is charged.
+
+\subh{Theorem 14.1 \quad Minimum message length}
+Fix $h,p$, an integer $L\ge1$, and $0<\alpha\le1$. Let $R=g/\delta\le n^L$,
+$0\le H\le n/2$, $a_j=\binom{h+j-1}{j}$ and $\ell(x)=\log_2\max(1,x)$.
+Uniformly over these $H,R$, as $n$ grows, the minimum number of bits is
+\[
+ \boxed{ B^*=p\sum_{j=1}^L a_j\,\ell(R/n^j)
+              +p\,\ell(RH/n^2)+O_{h,p,L,\alpha}(1). }\tag{1}
+\]
+For $g=n^2$ and fixed $\delta$, take $L=3$. Only the first degree and
+possibly the mean contribute growing terms. No continuity is required.
+
+\subh{Why the mean returns}
+Write $a=N/n$, $b=H/n$. For a nonconstant monomial $k^\beta$,
+let $A_\beta,B_\beta$ be its prefix and suffix averages, $u,w$ the
+corresponding value means, and $C_\beta,D_\beta$ the averages of
+$k^\beta(v-u)$ and $k^\beta(v-w)$ in the two groups. Direct expansion gives
+the full centered moment
+\[
+ T_\beta=a C_\beta+b D_\beta+ab(A_\beta-B_\beta)(u-w). \tag{2}
+\]
+Terms multiplied by $b$ vanish at $H=0$. The coefficient of $u$ is
+at most $2b$ before the score scaling. Its first possible contribution
+to the output is thus of order $gH/n^2$.
+
+\textbf{Uniform expansion.} Put $M=\sum_{j=1}^L a_j$. Taylor's formula gives
+\[
+ Z F/g=\sum_{1\le|\beta|\le L}\frac{q^\beta T_\beta}{\beta!\,n^{|\beta|}}
+       +r(q),\qquad \|r(q)\|\le\frac{2e^{1/n}}{(L+1)!\,n^{L+1}} .\tag{3}
+\]
+The constant term cancels. The decoder knows $Z$ exactly from the keys.
+
+\smallnote{\textbf{Example.} Take all prefix keys zero and all prefix values equal
+to $u$. Every centered prefix moment vanishes. Append $H$ copies of key one
+and value zero. With scalar query one the final answer is
+$-g ab (e^{1/n}-1)u/(a+b e^{1/n})$. This shows why a zero prefix output can
+still require memory.}
+\clearpage
+\parthead{14B \quad / \quad PROOF OF THE BIT BOUND}{Encoding and recovering the moments}
+\subh{Upper bound}
+For each coordinate of $C_\beta$ give weight $\omega=n^{-|\beta|}$.
+For each coordinate of $u$ give weight $\omega=H/n^2$. Divide $[-2,2]$
+into $2^t$ equal intervals, encode the index and return the midpoint, with
+\[
+ t=\max\{0,\lceil\log_2(64M\sqrt p\,R\omega)\rceil\}.
+\]
+Use zero bits and return zero at weight zero. All coordinates lie in this
+interval. For positive weight the vector error times its weight is at most
+$2\sqrt p\,2^{-t}\omega\le 1/(32MR)$. Formula (2) puts at most twice this
+weighted error on the mean in each term, since $b/n^j\le H/n^2$.
+After summation and multiplication by $g/Z$, rounding costs at most
+$3e^{1/n}\delta/32$. The remainder costs at most
+$2 e^{2/n}\delta/((L+1)!\,n)$, sufficient for large $n$. Summing the bits
+gives (1) up to an additive constant, deterministically for all queries.
+
+\subh{Lower bound, step 1 \quad Make the moments independently variable}
+Use the degree-$L$ grid of page 2. Split the prefix as evenly as possible
+over its $M+1$ points. Give each group one vector value. The linear
+map from these values to $(u,(C_\beta)_\beta)$ is invertible. Indeed,
+the raw moments are the transpose of the monomial matrix times the
+diagonal of group fractions applied to the values. Subtracting
+$A_\beta u$ is an invertible triangular change when $u$ is kept.
+The fractions stay bounded away from zero. Thus the inverse has bounded
+norm uniformly for large $n$. The attainable parameters contain a fixed
+cube about zero in dimension $p(M+1)$, with all value norms at most one.
+
+\subh{Step 2 \quad Choose tests before seeing the message}
+Choose $S$ distinct numbers $t$ in $[-1,1]$. For suffix $t$ take every
+new pair equal to $(t e_1,0)$. For $H=0$ these labels duplicate one test.
+Choose $J$ queries in the unit ball such that any $M$ of them interpolate
+all nonconstant monomials of degrees $1,\ldots,L$ with zero constant.
+Such sets exist. Each candidate determinant is a nonzero polynomial in
+the query coordinates by linear independence on the ball. Finitely many
+zero sets cannot cover its interior. All inverse norms are bounded by
+a fixed constant once the probes have been chosen.
+
+Take $S,J$ large enough that
+$J+(S-1)(M-1)<\alpha SJ/2$. Any subset of at least $\alpha SJ/2$
+test pairs contains at least two suffix labels with at least $M$ queries
+each. These numbers depend on the fixed dimensions and $\alpha$ alone.
+\clearpage
+\parthead{14B \quad / \quad PROOF OF THE BIT BOUND}{Why randomization cannot save the leading bits}
+\subh{Step 3 \quad If two inputs pass the same tests, they are close}
+Fix the random tapes. Consider two prefix assignments giving the same
+message and succeeding on a common set of tests of size at least
+$\alpha SJ/2$. Their keys agree, so each common test forces the true
+outputs to be within $2\delta$. For either of the two useful suffix labels,
+$Z$ also agrees. Subtract (3) and interpolate using the $M$ common
+queries for that label. Since $R\le n^L$, the Taylor remainder is
+$O(1/R)$. With $j=|\beta|$ we obtain
+\[
+ \|\Delta T_\beta(t)\|\le C n^j/R .
+\]
+The constant absorbs the inverse interpolation norms and factorials.
+Use $\beta=e_1$ in (2) and subtract the two suffix equations. The prefix
+term cancels. The separation of the two chosen $t$'s is bounded below
+by the minimum spacing of the fixed list. Since $a\ge1/2$,
+\[
+ b\|\Delta u\|\le C' n/R,\qquad
+ \|\Delta C_\beta\|\le C'' n^j/R . \tag{4}
+\]
+The second inequality follows by substitution into (2).
+For $H=0$ omit $u$ and use one suffix label.
+
+\subh{Step 4 \quad Count distinguishable inputs}
+Inside the fixed cube take a Cartesian grid of spacing $K/(R\omega)$
+per scalar of positive weight, with $K$ larger than all constants in
+(4). Keep one point whenever a step exceeds the interval length or
+the weight is zero. The log base two of the grid size $P$ equals the
+two explicit terms of (1) up to $O(1)$. By (4), two distinct points
+cannot share both a message and the same successful test set of size
+at least $\alpha SJ/2$.
+
+Draw a uniform grid point and a uniform test. Averaging over coins
+gives success at least $\alpha$. Fix one set of tapes achieving at least
+this average, including decoder randomness. The same tapes can be used
+across counterfactual tests because only their marginal success matters.
+At least an $\alpha/2$ fraction of grid points pass at least an
+$\alpha/2$ fraction of tests. Each $B$-bit message has at most $2^{SJ}$
+distinct sets of successful tests. Thus
+\[
+ 2^B\,2^{SJ}\ge (\alpha/2)P .
+\]
+Taking logarithms gives the lower bound. \proofend
+
+\smallnote{\textbf{Why this step matters.} Requiring success on every query at once
+would rule out some randomized encoders. The counting argument uses
+only the stated guarantee on each fixed query. Its additive constant
+can be large even in low dimensions.}
+\clearpage
+\parthead{14B \quad / \quad SCOPE AND EXTENSIONS}{What changes in a stream?}
+\subh{Continuous state for a single cut}
+Fix $h,p,m$ and set $L=m+2$. Sort the weights on page 4 in decreasing
+order, each repeated $p$ times. Write $w_*$ for the $(m+1)$st.
+The minimax error for a continuous prefix encoder into $\R^m$ and any
+deterministic decoder is $\Theta(gw_*)$ uniformly for $H\le n/2$.
+
+Store the $m$ largest coordinates exactly and set the others to zero.
+Equations (2)--(3) give the upper bound. For the lower bound, vary the
+first $m+1$ coordinates over a small fixed sphere in the attainable cube
+on page 4. Some antipodes share a message. If both have error at most
+$E$ on all tests, the interpolation proof of (4), with the remainder
+retained, bounds every weighted coordinate difference by
+$C(E/g+n^{-L-1})$. At least one difference has constant magnitude and
+weight at least $w_*$. Since $w_*\ge n^{-(m+1)}$, the remainder is
+negligible. At $H=0$ this recovers Theorem 2 independently. \proofend
+
+\subh{One pass over the values}
+When $H=\lfloor n/2\rfloor$, the mean has order $1/n$ like the linear
+terms. For $g=n^2$, vanishing worst-case error needs $pD_2$ continuous
+coordinates at this cut, compared with $p(D_2-1)$ after the final token.
+Running sums of all raw value moments through degree two, including
+the mean, attain the larger count. The clock and ordered keys are
+external. This is for fixed-width continuous updates and one final query.
+
+For digital updates with known final length, round each raw product
+(including the constant feature) to an integer multiple of $1/U$, for
+$U=\max(1,\lceil64M\sqrt p R/n\rceil)$. Sum the integers exactly.
+Centering costs at most $\sqrt p/U$ error per vector moment. Formula
+(3) bounds the propagated rounding error by $g e^{1/n} M\sqrt p/(nU)$.
+The state uses $pD_L\lceil\log_2(2nU+1)\rceil$ bits. At squared gain
+and fixed tolerance this gives $O(\log n)$ bits for fixed widths.
+Equation (1) at the halfway cut gives $\Omega(\log n)$. The leading
+constant for repeated digital updates remains open.
+
+\subh{Growing widths}
+For $h\le n/2$ take $\lfloor n/(2h)\rfloor=r$ copies of each $\pm e_i$
+with values $\pm y_i$ and pad by zeros. On $\max_i\|y_i\|=1$, a sphere
+up to radial rescaling, fewer than $ph$ continuous coordinates force an
+antipodal collision. Querying a maximizing axis exposes norm
+$2gr\sinh(1/n)/(n+2r(\cosh(1/n)-1))=\Omega(g/(nh))$.
+This lower bound is uniform in $h$. The additive constant in (1) is not.
+\clearpage
+
+
+
+% ---- evidence.tex ----
+\parthead{14C \quad / \quad CONTROLLED TEST}{Two lists that a linear rule cannot separate}
+For $n=16,32,\ldots,16384$ (powers of two), repeat the four entries
+below equally often. Use $q=1$, gain $n^2$ and a positive label for
+the displayed values. Negate every value to get the other label.
+Shuffle the pairs together, using 64 permutations per case and length.
+Predict the sign of the output, breaking ties in favor of the positive class.
+
+\begin{center}
+\begin{tabular}{@{}lllrr@{}}
+\toprule
+Case & Keys & Positive values & Linear & Quadratic\\
+\midrule
+Symmetric & $(-1,0,0,1)$ & $(1,-1,-1,1)$ & 50\% & 100\%\\
+Asymmetric & $(-1,0,\frac12,\frac12)$ & $(1,-3,1,1)/4$ & 50\% & 100\%\\
+Control & $(-1,0,0,1)$ & $(-1,0,0,1)$ & 100\% & 100\%\\
+\bottomrule
+\end{tabular}
+\end{center}
+The exact rule scored 100\% in each case. These are algebraic tests.
+Shuffling checks the implementation, without creating independent
+samples. The two difficult pairs have identical zero sums of $v$ and
+$kv$ under both labels. Any decoder restricted to those sums and the keys
+has balanced accuracy at most 50\%. The control has a nonzero linear
+signal. A full network could transmit information through another path.
+
+\subh{Absolute error matters even when the sign is right}
+In the symmetric case the positive target is
+$n^2\tanh^2(1/(2n))\to1/4$. Even symmetry cancels the cubic term,
+so the quadratic error decays unusually fast. For the asymmetric pair,
+the signed third moment is $-3/64$. Its quadratic error is
+$1/(128n)+O(n^{-2})$, which exhibits the worst-case order.
+
+\begin{center}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+&\multicolumn{2}{c}{Symmetric error}&\multicolumn{2}{c}{Asymmetric error}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+$n$ & Linear & Quadratic & Linear & Quadratic\\
+\midrule
+64 & .249990 & $5.09\times 10^{-6}$ & .046752 & $1.21\times 10^{-4}$\\
+256 & .249999 & $3.18\times 10^{-7}$ & .046844 & $3.05\times 10^{-5}$\\
+1,024 & .250000 & $1.99\times 10^{-8}$ & .046867 & $7.63\times 10^{-6}$\\
+16,384 & .250000 & $7.76\times 10^{-11}$ & .046875 & $4.77\times 10^{-7}$\\
+\bottomrule
+\end{tabular}
+\end{center}
+\smallnote{References use 72-digit decimal arithmetic. The polynomial rules
+normalize their own weights, whereas the proof uses the exact denominator.
+Both conventions achieve the same order here. At 256 tokens, storing
+only the unnormalized exponentials in binary16 erased the symmetric
+signal. Storing the two exactly representable moments instead yielded
+$0.24999905$ with double-precision arithmetic thereafter.}
+\clearpage
+\parthead{14C \quad / \quad FUTURE TOKENS}{When keeping the average pays off}
+At each length take $H=n/2$. The prefix uses keys $-1,0,1$ in nearly
+equal counts, with remaining copies assigned to zero. Assign one
+independent uniform value in $[-1,1]$ to each group. Reuse the same
+4,096 triples across lengths. Both possible suffixes contain values zero
+and keys all $-1$ or all $+1$. Test queries $-1,1/2,1$.
+
+Keep the first centered moment at $8+\log_2 n$ bits and the second at
+8 bits. Vary only storage of the prefix mean. The third rule uses
+$8+\lceil\log_2 H\rceil$ bits for it. Each $t$-bit grid has step $4/2^t$
+and includes zero. All three rules evaluate the same degree-two
+normalized polynomial using (2). The target uses exact softmax evaluated
+in double precision with the constant term removed before summation.
+
+\begin{center}
+
+% ---- cut_plot.tex ----
+\begingroup\setlength{\unitlength}{1pt}\small\begin{picture}(438,168)
+\put(33.00,26.00){\makebox(0,0)[r]{0.01}}
+\put(40.00,26.00){{\color{gray}\line(1,0){300}}}
+\put(33.00,46.00){\makebox(0,0)[r]{0.1}}
+\put(40.00,46.00){{\color{gray}\line(1,0){300}}}
+\put(33.00,66.00){\makebox(0,0)[r]{1}}
+\put(40.00,66.00){{\color{gray}\line(1,0){300}}}
+\put(33.00,86.00){\makebox(0,0)[r]{10}}
+\put(40.00,86.00){{\color{gray}\line(1,0){300}}}
+\put(33.00,106.00){\makebox(0,0)[r]{100}}
+\put(40.00,106.00){{\color{gray}\line(1,0){300}}}
+\put(33.00,126.00){\makebox(0,0)[r]{1000}}
+\put(40.00,126.00){{\color{gray}\line(1,0){300}}}
+\put(0.00,155.00){\makebox(0,0)[l]{\bfseries Median absolute error on the hardest of six tests}}
+\put(40.00,9.00){\makebox(0,0){64}}
+\put(115.00,9.00){\makebox(0,0){256}}
+\put(190.00,9.00){\makebox(0,0){1,024}}
+\put(265.00,9.00){\makebox(0,0){4,096}}
+\put(340.00,9.00){\makebox(0,0){16,384}}
+\put(350.00,9.00){\makebox(0,0)[l]{tokens}}
+\color{rust}\linethickness{1.3pt}
+\put(40.00,77.93){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(40.00,77.93)(77.50,83.91)(115.00,89.90)
+\put(115.00,89.90){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(115.00,89.90)(152.50,95.90)(190.00,101.91)
+\put(190.00,101.91){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(190.00,101.91)(227.50,107.93)(265.00,113.95)
+\put(265.00,113.95){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(265.00,113.95)(302.50,119.97)(340.00,125.99)
+\put(340.00,125.99){\makebox(0,0){\rule{4pt}{4pt}}}
+\put(349.00,125.99){\makebox(0,0)[l]{\bfseries No mean}}
+\color{ink}\linethickness{1.3pt}
+\put(40.00,42.19){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(40.00,42.19)(77.50,48.19)(115.00,54.18)
+\put(115.00,54.18){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(115.00,54.18)(152.50,60.16)(190.00,66.13)
+\put(190.00,66.13){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(190.00,66.13)(227.50,72.03)(265.00,77.93)
+\put(265.00,77.93){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(265.00,77.93)(302.50,84.02)(340.00,90.11)
+\put(340.00,90.11){\makebox(0,0){\rule{4pt}{4pt}}}
+\put(349.00,90.11){\makebox(0,0)[l]{\bfseries 8-bit mean}}
+\color{teal}\linethickness{1.3pt}
+\put(40.00,19.85){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(40.00,19.85)(77.50,19.86)(115.00,19.87)
+\put(115.00,19.87){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(115.00,19.87)(152.50,19.85)(190.00,19.84)
+\put(190.00,19.84){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(190.00,19.84)(227.50,19.85)(265.00,19.86)
+\put(265.00,19.86){\makebox(0,0){\rule{4pt}{4pt}}}
+\qbezier(265.00,19.86)(302.50,19.82)(340.00,19.78)
+\put(340.00,19.78){\makebox(0,0){\rule{4pt}{4pt}}}
+\put(349.00,19.78){\makebox(0,0)[l]{\bfseries Scaled bits}}
+\end{picture}\endgroup
+
+
+\end{center}
+\smallnote{Both axes are logarithmic. Each point summarizes 4,096 per-input
+maxima over two suffixes and three queries. Lines connect tested lengths.}
+
+At $n=16{,}384$, median error was 998.38 when the mean was discarded,
+16.04 with an eight-bit mean, and 0.00489 with a 21-bit mean. In the
+last condition the entire message used 51 bits. The largest observed
+error was 0.00969. With no suffix, storing the mean made no difference.
+
+\subh{Noise before amplification}
+On the positive symmetric example, adding Gaussian noise of standard
+deviation $\sigma$ to the residual before multiplying by $n^2$ gives
+sign accuracy $\Phi(F/(n^2\sigma))$, where $\Phi$ is the standard
+normal distribution function. At $\sigma=10^{-6}$ the observed rate
+fell from 100\% at $n=256$ to 59.33\% at 1,024 and 50.61\% at 4,096
+(20,000 draws each). At $\sigma=0.1/n^2$, the rate at 4,096 was
+99.35\%. These are injected errors. A circuit could have a different
+noise distribution or correlations.
+\clearpage
+\parthead{14C \quad / \quad FROZEN ACTIVATIONS}{Does the quadratic term still help after rounding?}
+We used the original 32 CNN/DailyMail news prompts for each model.
+At lengths 64, 128 and 256, we took the last query and all visible
+keys and values from every causal head. We normalized each vector
+separately to unit length, leaving zeros unchanged. Only the diagnostic
+used $q^\top k_i/n$ and gain $n^2$. The network continued with its
+own attention. The patched and original final logits agreed exactly
+in these runs.
+
+Each cell below is the mean Euclidean error against exact centered
+attention at length 256. We average the heads within each article
+and then the articles equally. L and Q denote the linear and quadratic
+rules. Both use their own polynomial denominator.
+\begin{center}
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+First moment & Rule & Pythia-160M & OPT-125M & SmolLM2-135M\\
+\midrule
+Double & L & .001120 & .003446 & .002056\\
+       & Q & .00000106 & .00000234 & .00000119\\
+\addlinespace
+8 bits & L & 1.26899 & 3.32051 & 2.61740\\
+       & Q & 1.26900 & 3.32316 & 2.61780\\
+\addlinespace
+16 bits & L & .036109 & .036380 & .036112\\
+        & Q & .036073 & .036162 & .036008\\
+\addlinespace
+20 bits & L & .002656 & .004219 & .003216\\
+        & Q & .002248 & .002250 & .002252\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\textbf{Rounding can dominate the degree.} With eight bits, the mean
+error was slightly higher for Q in every model at this length. At 20 bits
+Q improved on L for every article in all three models. Mean paired
+reductions in units of $10^{-3}$ were 0.408 [0.386, 0.431] for Pythia,
+1.969 [1.905, 2.033] for OPT and 0.964 [0.915, 1.010] for SmolLM2.
+Brackets are marginal 95\% percentile intervals over 10,000 paired
+article resamples. The matched precision sweep was exploratory.
+
+\textbf{What the comparison costs.} Only the $64\times64$ first centered
+matrix was rounded, elementwise with step $4/2^t$. The second-order
+contraction stayed in double precision. A full symmetric quadratic
+cache would add $2{,}080\times64=133{,}120$ value coordinates per head.
+The test isolates the effect of rounding one term. It cannot establish
+equal-memory superiority, native token accuracy or speedup.
+
+\smallnote{Across three lengths, 32 documents and $144+144+270$ heads,
+the two capture runs agreed on all 53,568 common rows. The prefixes
+share tokens and articles. They do not constitute 53,568 independent trials.}
+\clearpage
+
+
+
+% ---- records.tex ----
+\parthead{REVIEW NOTES \quad / \quad METHODS AND SOURCES}{What to verify before submission}
+\subh{Closest comparisons}
+He and Yu's fixed-key width analysis \cite{hy} supplies the method on
+page 2. Their finite-horizon paper \cite{horizon} studies information
+hidden in the partition mass, including histories with public constant
+values and a restricted key dictionary. Here all keys are public at decoding.
+What the encoder might lose is a common shift in private values, because
+our target explicitly subtracts the mean. The two problems expose
+different missing information when tokens arrive.
+
+Chen et al.~\cite{chen,angle} study streaming and summary space for
+ordinary attention, including bounds based on the geometry of queries
+and keys. Equation (1) asks for the additive-constant bit count for
+fixed dimensions, shrinking scores, a prescribed suffix and freely
+readable keys. The comparison is targeted. It does not establish priority.
+
+\subh{Checks and replication}
+The offline package includes the per-head errors, scripts, article
+summaries, plot data and the LaTeX source. The optional capture needs
+the original model assets. The archive excludes model weights and article
+text. The input manifest and prefix hashes were checked before capture.
+
+The matrix checks cover 27 combinations of degree, dimension and
+length, including padding. The reference encoder packs the message
+into one integer and discards its input at the decoding interface.
+At tolerance 0.05, the largest errors were 0.000819 or less across
+3,456 message tests and 0.000421 or less across 1,152 stream queries.
+These checks test the constructions and cannot certify optimality.
+The paper should retain the known-key, fixed-dimension and error-model
+assumptions wherever the bit bound appears.
+
+\begingroup\small
+\begin{thebibliography}{9}
+\setlength\itemsep{2pt}
+\bibitem{hy} J. He and D. Yu. \href{https://arxiv.org/pdf/2611.38381}{Append-Observational Geometry and Nonlinear Widths of Softmax Attention States}. arXiv:2611.38381, 2026, Sec.~III.C.
+\bibitem{bu} S. Barthelm\'e and K. Usevich. \href{https://doi.org/10.1137/19M129677X}{Spectral Properties of Kernel Matrices in the Flat Limit}. SIAM Journal on Matrix Analysis and Applications 42 (2021). \href{https://arxiv.org/html/1910.14067v3}{Theorem numbering in arXiv v3}.
+\bibitem{horizon} J. He and D. Yu. \href{https://arxiv.org/html/2612.10650v1}{Finite-Horizon Observability and Streaming Complexity of Softmax Attention}. arXiv:2612.10650, 2026.
+\bibitem{chen} J. Y. Chen et al. \href{https://arxiv.org/html/2606.07205v1}{Towards Tight Bounds for Streaming Attention}. arXiv:2606.07205, 2026.
+\bibitem{angle} J. Y. Chen et al. \href{https://arxiv.org/html/2610.35020v1}{Attention under Bounded Key--Query Similarity: Space Complexity and Transformer Anisotropy}. arXiv:2610.35020, 2026.
+\end{thebibliography}\endgroup
+
+
+\end{document}

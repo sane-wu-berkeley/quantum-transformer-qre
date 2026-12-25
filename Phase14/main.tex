@@ -1,0 +1,69 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.96in,headheight=14pt,headsep=14pt]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,color}
+\definecolor{ink}{rgb}{.06,.20,.32}
+\definecolor{teal}{rgb}{.00,.40,.38}
+\definecolor{rust}{rgb}{.68,.24,.09}
+\definecolor{gray}{rgb}{.84,.87,.88}
+\usepackage[colorlinks=true,allcolors=teal,pdftitle={How many bits does centered attention need?}]{hyperref}
+\setlength\parindent{0pt}
+\setlength\parskip{6pt}
+\setlength\emergencystretch{1.4em}
+\newcommand{\parthead}[2]{\noindent{\small\bfseries\color{teal} #1}\par
+{\LARGE\bfseries\color{ink}#2\par}\vspace{2pt}}
+\newcommand{\subh}[1]{\par\smallskip{\bfseries\color{ink}#1}\par\nobreak}
+\newcommand{\R}{\mathbb R}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newcommand{\E}{\mathbb E}
+\newcommand{\logp}{\ell}
+\newcommand{\proofend}{\hfill$\square$}
+\newcommand{\smallnote}[1]{\par{\small #1\par}}
+\raggedbottom
+\begin{document}
+\parthead{QUANTUM ATTENTION \quad / \quad PHASE 14 \hfill 25 DECEMBER 2026}{How many bits does centered attention need?}
+{\large A proof audit and experiments for coauthor review}
+
+A head that subtracts the average value forgets a common shift in all the values.
+If a new token arrives, that shift can matter again. How many bits should the
+decoder keep for something it cannot see in the current answer?
+
+\subh{What should change in the paper}
+\textbf{A. Treat Theorem 2 as an application.}
+The earlier papers do not state our theorem verbatim. Their methods give
+the key lower bound after a short reduction. The mean constraint, repeated
+keys and vector outputs account for the remaining steps. Page 2 gives
+the derivation and explains a pitfall in applying the earlier result directly.
+
+\textbf{B. Lead with the cost of future tokens.}
+Consider an encoder that sends one message before it sees the last $H$
+tokens or the query. The decoder can read all the keys again. For scores
+$q^\top k_i/n$, squared gain and fixed positive error tolerance, our candidate
+result gives the minimum message length
+\[
+ \boxed{\displaystyle ph\log_2 n+p\log_2\max(1,H)+O(1)\quad\text{bits}.}
+\]
+Here $h$ and $p$ are fixed key and value widths, $n$ is the final length,
+and $0\le H\le n/2$. This holds even for randomized messages with a
+fixed positive success probability on each input. For one-dimensional keys and values, doubling $n$ adds one bit to the leading expression if $H=0$. It adds two when $H=n/2$. The second term pays for the prefix mean. The constant can be large. This formula
+does not price the keys or the work of producing the message.
+
+\textbf{C. Show both success and failure.}
+A balanced pair of inputs gives 50\% sign accuracy with linear moments
+and 100\% with quadratic moments. On 53,568 head outputs derived from
+three frozen models, the quadratic approximation improved on the linear
+one in double precision. At low precision the benefit sometimes disappeared.
+These are controlled head experiments, separate from the trained recall
+and next-token experiments in the draft.
+
+\subh{Status of the evidence}
+Pages 3--6 give the argument, including the limits of the online claim.
+Pages 7--9 report numerical tests. Page 10 documents data and sources.
+The new bit bound needs independent mathematical and priority review.
+It concerns a classical representation of one modified head. It gives no
+lower bound on quantum hardware cost.
+\clearpage
+\input{audit}
+\input{theory}
+\input{evidence}
+\input{records}
+\end{document}
